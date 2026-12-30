@@ -1,0 +1,1548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zoltan — Hell</title>
+  <style>
+    @font-face {
+      font-family: "VCR OSD Mono";
+      src:
+        url("../TEXTFONTS/VCR_OSD_MONO_1.001.ttf") format("truetype"),
+        url("../TEXTFONTS/VCR_OSD_MONO_1.001.TTF") format("truetype"),
+        url("../TEXTFONTS/VCR_OSD_MONO_1.001.otf") format("opentype");
+      font-weight: normal;
+      font-style: normal;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      color: #ffffff;
+      font-family: "VCR OSD Mono", monospace;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      background: #000000;
+      image-rendering: pixelated;
+    }
+
+    #fade-overlay {
+      position: fixed;
+      inset: 0;
+      background: #000000;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 35;
+      transition: opacity 0.9s ease;
+    }
+
+    #fade-overlay.visible {
+      opacity: 1;
+    }
+
+    #heat-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 4;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(255, 60, 0, 0) 42%, rgba(90, 0, 0, 0.42) 82%, rgba(25, 0, 0, 0.78) 100%);
+      animation: hellPulse 4.2s ease-in-out infinite;
+    }
+
+    @keyframes hellPulse {
+      0%, 100% { opacity: 0.78; }
+      50% { opacity: 1; }
+    }
+
+    #retro-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        repeating-linear-gradient(
+          0deg,
+          rgba(0, 0, 0, 0.25) 0px,
+          rgba(0, 0, 0, 0.25) 1px,
+          transparent 1px,
+          transparent 3px
+        );
+      z-index: 5;
+    }
+
+    #spawn-prompt {
+      position: fixed;
+      left: 50%;
+      top: 22%;
+      transform: translateX(-50%);
+      z-index: 20;
+      pointer-events: none;
+      font-family: "VCR OSD Mono", monospace;
+      font-size: clamp(0.85rem, 1.5vw, 1.15rem);
+      letter-spacing: 0.08em;
+      color: rgba(255, 225, 200, 0.92);
+      text-shadow: 2px 2px 0 #000000, 0 0 12px rgba(255, 68, 0, 0.55);
+      white-space: nowrap;
+      opacity: 1;
+      transition: opacity 0.6s ease;
+    }
+
+    #spawn-prompt.fade-out {
+      opacity: 0;
+    }
+
+    #subtitles-box {
+      position: fixed;
+      left: 50%;
+      bottom: 8%;
+      transform: translateX(-50%);
+      width: min(880px, 90vw);
+      z-index: 50;
+      pointer-events: none;
+      text-align: center;
+      font-family: "VCR OSD Mono", monospace;
+      font-size: clamp(0.95rem, 1.9vw, 1.45rem);
+      line-height: 1.45;
+      letter-spacing: 0.04em;
+      color: #ffffff;
+      background: rgba(15, 0, 0, 0.78);
+      border: 2px solid rgba(255, 110, 50, 0.35);
+      padding: 12px 18px;
+      text-shadow: 2px 2px 0 #000000, 0 0 12px rgba(255, 50, 0, 0.35);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    #subtitles-box.visible {
+      opacity: 1;
+    }
+
+    #skip-dialogue-btn {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 60;
+      background: rgba(20, 0, 0, 0.78);
+      color: rgba(255, 220, 200, 0.9);
+      border: 2px solid rgba(255, 110, 50, 0.42);
+      padding: 8px 14px;
+      font-family: "VCR OSD Mono", monospace;
+      font-size: clamp(0.75rem, 1.3vw, 0.95rem);
+      letter-spacing: 0.05em;
+      text-shadow: 2px 2px 0 #000000;
+      cursor: pointer;
+      display: none;
+      transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    #skip-dialogue-btn.visible {
+      display: block;
+    }
+
+    #skip-dialogue-btn:hover {
+      color: #ffffff;
+      border-color: rgba(255, 160, 80, 0.9);
+      background: rgba(70, 14, 0, 0.9);
+    }
+
+    #pause-menu-btn {
+      position: fixed;
+      left: 18px;
+      bottom: 58px;
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      z-index: 44;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      filter: drop-shadow(4px 4px 0 rgba(0, 0, 0, 0.85));
+    }
+
+    #pause-menu-btn img {
+      display: block;
+      height: 44px;
+      width: auto;
+      image-rendering: pixelated;
+    }
+
+    #pause-menu-btn:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.08) drop-shadow(4px 4px 0 rgba(0, 0, 0, 0.85));
+    }
+
+    .menu-btn-fallback {
+      background: #2a0a42;
+      color: #ffe866;
+      border: 4px solid #000;
+      box-shadow: 0 0 0 3px #c84bff, 4px 4px 0 rgba(0, 0, 0, 0.85);
+      font-family: inherit;
+      font-size: 0.92rem;
+      letter-spacing: 0.08em;
+      padding: 8px 16px;
+    }
+
+    #pause-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 99997;
+      padding: 24px;
+    }
+
+    #pause-modal.open {
+      display: flex;
+    }
+
+    .pause-box {
+      position: relative;
+      width: min(380px, 92vw);
+      background: #140014 url("../SPRITES/MenuBG.png") center / 100% 100% no-repeat;
+      color: #fff;
+      border: 4px solid #000;
+      box-shadow: 0 0 0 3px #b55cff;
+      padding: 26px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      text-align: center;
+      image-rendering: pixelated;
+      overflow: hidden;
+    }
+
+    .pause-box > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    .pause-status {
+      font-size: 0.82rem;
+      color: #e6c6ff;
+      min-height: 20px;
+      text-shadow: 2px 2px 0 #000;
+    }
+
+    .pause-btn {
+      background: #3a0e5c;
+      color: #fff;
+      border: 3px solid #000;
+      box-shadow: 0 0 0 2px #b55cff;
+      font-family: inherit;
+      font-size: 1rem;
+      letter-spacing: 0.06em;
+      padding: 12px 16px;
+      cursor: pointer;
+    }
+
+    .pause-btn:hover {
+      background: #5b178f;
+    }
+
+    .pause-btn.save {
+      background: #165b33;
+      box-shadow: 0 0 0 2px #48d848;
+    }
+
+    .pause-btn.save:hover {
+      background: #1f7d46;
+    }
+
+    .pause-btn.quit {
+      background: #7a1228;
+      box-shadow: 0 0 0 2px #ff2a6d;
+    }
+
+    .pause-btn.quit:hover {
+      background: #9e1834;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="fade-overlay"></div>
+  <div id="heat-vignette"></div>
+  <div id="retro-overlay"></div>
+  <div id="spawn-prompt">Keep walking foward...</div>
+  <div id="subtitles-box" aria-live="polite"></div>
+  <button id="skip-dialogue-btn" type="button">Click here to skip</button>
+
+  <button id="pause-menu-btn" type="button" aria-label="Menu">
+    <img
+      id="pause-menu-img"
+      src="../SPRITES/MenuButton.png"
+      alt="Menu"
+      onerror="this.outerHTML='<span class=&quot;menu-btn-fallback&quot;>Menu</span>';"
+    />
+  </button>
+
+  <div id="pause-modal" role="dialog" aria-modal="true" aria-label="Menu">
+    <div id="pause-box" class="pause-box">
+      <div id="pause-status" class="pause-status"></div>
+      <button id="pause-resume-btn" class="pause-btn" type="button">Resume</button>
+      <button id="pause-save-btn" class="pause-btn save" type="button">Save</button>
+      <button id="pause-save-quit-btn" class="pause-btn quit" type="button">Save and Quit</button>
+    </div>
+  </div>
+
+  <audio id="wind-sfx" src="../SFX/winds.mp3" preload="auto" loop></audio>
+
+  <script>
+    const canvas = document.getElementById("game-canvas");
+    const ctx = canvas.getContext("2d");
+    const fadeOverlay = document.getElementById("fade-overlay");
+
+    const PIXEL_SCALE = 3;
+    const pixelCanvas = document.createElement("canvas");
+    const pctx = pixelCanvas.getContext("2d");
+
+    const spawnPrompt = document.getElementById("spawn-prompt");
+    const subtitlesBox = document.getElementById("subtitles-box");
+    const skipDialogueBtn = document.getElementById("skip-dialogue-btn");
+    const pauseMenuBtn = document.getElementById("pause-menu-btn");
+    const pauseModal = document.getElementById("pause-modal");
+    const pauseBox = document.getElementById("pause-box");
+    const pauseStatus = document.getElementById("pause-status");
+    const pauseResumeBtn = document.getElementById("pause-resume-btn");
+    const pauseSaveBtn = document.getElementById("pause-save-btn");
+    const pauseSaveQuitBtn = document.getElementById("pause-save-quit-btn");
+    const windSfx = document.getElementById("wind-sfx");
+
+    const SAVE_SLOTS_KEY = "omicron17_save_slots_v1";
+    const ACTIVE_SLOT_KEY = "omicron17_active_slot";
+    const activeSlot = localStorage.getItem(ACTIVE_SLOT_KEY);
+
+    function normalizeSlotId(slot) {
+      return slot === null || slot === undefined || slot === "" ? "free" : String(slot);
+    }
+
+    function loadWithCandidates(imgEl, candidates, onLoaded) {
+      let idx = 0;
+      function next() {
+        if (idx >= candidates.length) return;
+        imgEl.src = candidates[idx++];
+      }
+      imgEl.onload = () => onLoaded && onLoaded();
+      imgEl.onerror = next;
+      next();
+    }
+
+    const menuBgProbe = new Image();
+    loadWithCandidates(
+      menuBgProbe,
+      ["../SPRITES/MenuBG.png", "../SPRITES/MenuBG.PNG", "../SPRITES/menubg.png"],
+      () => {
+        pauseBox.style.backgroundImage = `url("${menuBgProbe.src}")`;
+      }
+    );
+
+    const menuBtnImg = document.getElementById("pause-menu-img");
+    if (menuBtnImg) {
+      loadWithCandidates(
+        menuBtnImg,
+        ["../SPRITES/MenuButton.png", "../SPRITES/MenuButton.PNG", "../SPRITES/Menu%20Button.png", "../SPRITES/menubutton.png"],
+        () => {}
+      );
+    }
+
+    let isPaused = false;
+    let windStarted = false;
+    let lastTime = performance.now();
+
+    function startWindSfx() {
+      if (isPaused) return;
+      windSfx.loop = true;
+      windSfx.volume = 0.45;
+      if (windStarted && !windSfx.paused) return;
+      windSfx.play().then(() => {
+        windStarted = true;
+      }).catch(() => {});
+    }
+
+    function stopWindSfx() {
+      windSfx.pause();
+    }
+
+    function saveSlotStats(slot = activeSlot) {
+      const id = normalizeSlotId(slot);
+      try {
+        localStorage.setItem(`omicron17_last_page_${id}`, "./Zoltan.html");
+        localStorage.setItem(`omicron17_pos_x_${id}`, String(Math.round(player.x)));
+        localStorage.setItem(`omicron17_facing_${id}`, String(player.facing));
+        const rawSnap = localStorage.getItem(`omicron17_full_state_${id}`);
+        const snap = rawSnap ? JSON.parse(rawSnap) : {};
+        snap.lastPage = "./Zoltan.html";
+        snap.x = player.x;
+        snap.y = player.y;
+        snap.facing = player.facing;
+        localStorage.setItem(`omicron17_full_state_${id}`, JSON.stringify(snap));
+
+        const rawSlots = localStorage.getItem(SAVE_SLOTS_KEY);
+        const slots = rawSlots ? JSON.parse(rawSlots) : [];
+        const idx = Number(id);
+        if (Array.isArray(slots) && Number.isInteger(idx) && idx >= 0 && slots[idx]) {
+          slots[idx] = { ...slots[idx], lastPage: "./Zoltan.html", savedAt: new Date().toLocaleString() };
+          localStorage.setItem(SAVE_SLOTS_KEY, JSON.stringify(slots));
+        }
+      } catch (_) {}
+    }
+
+    // Voice lines in ../VOICES/
+    const voiceSources = {
+      d1: ["../VOICES/ZoltanDialogue.wav", "../VOICES/ZoltanDialogue.WAV"],
+      d2: ["../VOICES/ZoltanDialogue2.wav", "../VOICES/ZoltanDialogue2.WAV"],
+      d3: ["../VOICES/ZoltanDialogue3.wav", "../VOICES/ZoltanDialogue3.WAV"],
+      d4: ["../VOICES/ZoltanDialogue4.wav", "../VOICES/ZoltanDialogue4.WAV"]
+    };
+
+    const voiceAudio = new Audio();
+    voiceAudio.preload = "auto";
+    let activeVoiceKey = null;
+    let resolveActiveVoice = null;
+
+    function stopVoiceImmediately() {
+      voiceAudio.pause();
+      voiceAudio.currentTime = 0;
+      voiceAudio.onloadedmetadata = null;
+      voiceAudio.onended = null;
+      voiceAudio.onerror = null;
+      activeVoiceKey = null;
+      if (resolveActiveVoice) {
+        const done = resolveActiveVoice;
+        resolveActiveVoice = null;
+        done();
+      }
+    }
+
+    function playVoiceWav(key, fallbackMs = 12000) {
+      if (skipCutscene) return Promise.resolve();
+      return new Promise((resolve) => {
+        const candidates = voiceSources[key] || [];
+        let idx = 0;
+        let settled = false;
+        let fallbackTimer = null;
+
+        function finish() {
+          if (settled) return;
+          settled = true;
+          if (fallbackTimer) clearTimeout(fallbackTimer);
+          voiceAudio.onloadedmetadata = null;
+          voiceAudio.onended = null;
+          voiceAudio.onerror = null;
+          activeVoiceKey = null;
+          if (resolveActiveVoice === finish) resolveActiveVoice = null;
+          resolve();
+        }
+
+        resolveActiveVoice = finish;
+
+        function armFallback(ms) {
+          if (fallbackTimer) clearTimeout(fallbackTimer);
+          fallbackTimer = setTimeout(finish, ms);
+        }
+
+        function tryNext() {
+          if (settled) return;
+          if (idx >= candidates.length) {
+            armFallback(fallbackMs);
+            return;
+          }
+          const src = candidates[idx++];
+          voiceAudio.src = src;
+          voiceAudio.currentTime = 0;
+          voiceAudio.volume = 0.95;
+
+          voiceAudio.onloadedmetadata = () => {
+            if (Number.isFinite(voiceAudio.duration) && voiceAudio.duration > 0) {
+              armFallback(Math.ceil(voiceAudio.duration * 1000) + 2500);
+            }
+          };
+          voiceAudio.onended = finish;
+          voiceAudio.onerror = () => {
+            console.warn("Voice failed to load:", src, voiceAudio.error);
+            tryNext();
+          };
+
+          armFallback(Math.max(fallbackMs, 30000));
+          voiceAudio.play().catch(() => tryNext());
+        }
+
+        activeVoiceKey = key;
+        tryNext();
+      });
+    }
+
+    function pauseVoiceIfPlaying() {
+      if (activeVoiceKey && !voiceAudio.paused) {
+        voiceAudio.pause();
+      }
+    }
+
+    function resumeVoiceIfPaused() {
+      if (activeVoiceKey && voiceAudio.paused && !isPaused) {
+        voiceAudio.play().catch(() => {});
+      }
+    }
+
+    function openPauseMenu() {
+      isPaused = true;
+      pauseStatus.textContent = "";
+      stopWindSfx();
+      pauseVoiceIfPlaying();
+      pauseModal.classList.add("open");
+    }
+
+    function closePauseMenu() {
+      isPaused = false;
+      pauseModal.classList.remove("open");
+      lastTime = performance.now();
+      startWindSfx();
+      resumeVoiceIfPaused();
+    }
+
+    pauseMenuBtn.addEventListener("click", openPauseMenu);
+    pauseResumeBtn.addEventListener("click", closePauseMenu);
+    pauseSaveBtn.addEventListener("click", () => {
+      saveSlotStats(activeSlot);
+      pauseStatus.textContent = "Saved!";
+    });
+    pauseSaveQuitBtn.addEventListener("click", () => {
+      saveSlotStats(activeSlot);
+      window.location.href = "./Menu.html";
+    });
+
+    window.addEventListener("pointerdown", startWindSfx);
+    window.addEventListener("keydown", (e) => {
+      startWindSfx();
+      if (e.key === "Escape") {
+        if (isPaused) closePauseMenu();
+        else openPauseMenu();
+      }
+    });
+
+    const SPRITE_DEFAULT_DIR = 1;
+    const playerSprite = new Image();
+    let spriteLoaded = false;
+    loadWithCandidates(playerSprite, [
+      "../SPRITES/Player%20Idle.png",
+      "../SPRITES/Player Idle.png",
+      "../SPRITES/Randy%20Idle.png"
+    ], () => { spriteLoaded = true; });
+
+    const playerLowSprite = new Image();
+    let lowSpriteLoaded = false;
+    loadWithCandidates(playerLowSprite, [
+      "../SPRITES/Player%20Low.png",
+      "../SPRITES/Player Low.png",
+      "../SPRITES/PlayerLow.png"
+    ], () => { lowSpriteLoaded = true; });
+
+    const playerSlideSprite = new Image();
+    let slideSpriteLoaded = false;
+    loadWithCandidates(playerSlideSprite, [
+      "../SPRITES/Player%20Slide.png",
+      "../SPRITES/Player Slide.png",
+      "../SPRITES/PlayerSlide.png"
+    ], () => { slideSpriteLoaded = true; });
+
+    const playerPunchSprite = new Image();
+    let punchSpriteLoaded = false;
+    loadWithCandidates(playerPunchSprite, [
+      "../SPRITES/Player%20Punch.png",
+      "../SPRITES/Player Punch.png",
+      "../SPRITES/PlayerPunch.png",
+      "../SPRITES/player%20punch.png"
+    ], () => { punchSpriteLoaded = true; });
+
+    const cageSprite = new Image();
+    let cageLoaded = false;
+    loadWithCandidates(cageSprite, [
+      "../SPRITES/Cage.png",
+      "../SPRITES/cage.png",
+      "../SPRITES/Cage.PNG"
+    ], () => { cageLoaded = true; });
+
+    const lavaBgSprite = new Image();
+    let lavaBgLoaded = false;
+    loadWithCandidates(lavaBgSprite, [
+      "../SPRITES/lavabg.png",
+      "../SPRITES/lavabg.PNG",
+      "../SPRITES/LavaBG.png",
+      "../SPRITES/LavaBG.PNG",
+      "../SPRITES/lavabg.jpg",
+      "../SPRITES/lavabg.webp"
+    ], () => { lavaBgLoaded = true; });
+
+    const redGroundSprite = new Image();
+    let redGroundLoaded = false;
+    loadWithCandidates(redGroundSprite, [
+      "../SPRITES/redground.png",
+      "../SPRITES/redground.PNG",
+      "../SPRITES/RedGround.png",
+      "../SPRITES/RedGround.PNG",
+      "../SPRITES/redground.jpg",
+      "../SPRITES/redground.webp"
+    ], () => { redGroundLoaded = true; });
+
+    const rockSpikesSprite = new Image();
+    let rockSpikesLoaded = false;
+    loadWithCandidates(rockSpikesSprite, [
+      "../SPRITES/RockSpikes.png",
+      "../SPRITES/RockSpikes.PNG",
+      "../SPRITES/rockspikes.png",
+      "../SPRITES/Rock%20Spikes.png",
+      "../SPRITES/rock_spikes.png"
+    ], () => { rockSpikesLoaded = true; });
+
+    const volcanoSprite = new Image();
+    let volcanoLoaded = false;
+    loadWithCandidates(volcanoSprite, [
+      "../SPRITES/Volcano.png",
+      "../SPRITES/Volcano.PNG",
+      "../SPRITES/volcano.png",
+      "../SPRITES/Volcanos.png",
+      "../SPRITES/Volcanos.PNG",
+      "../SPRITES/volcanos.png",
+      "../SPRITES/Volcanoes.png",
+      "../SPRITES/volcanoes.png"
+    ], () => { volcanoLoaded = true; });
+
+    // Load zoltan.* (with case fallbacks) from ../SPRITES/
+    const ZOLTAN_WORLD_X = 2400;
+    const ZOLTAN_BASE_HEIGHT = Math.round(290 / PIXEL_SCALE);
+    const ZOLTAN_FLIP_X = -1;
+    const CUTSCENE_TRIGGER_DIST = 460;
+    const CONVERSATION_PLAYER_X = ZOLTAN_WORLD_X - 135;
+    const zoltanSprite = new Image();
+    let zoltanLoaded = false;
+    loadWithCandidates(zoltanSprite, [
+      "../SPRITES/zoltan.png",
+      "../SPRITES/zoltan.PNG",
+      "../SPRITES/Zoltan.png",
+      "../SPRITES/Zoltan.PNG",
+      "../SPRITES/zoltan.jpg",
+      "../SPRITES/zoltan.webp",
+      "../SPRITES/Voltan.png",
+      "../SPRITES/Voltan.PNG"
+    ], () => { zoltanLoaded = true; });
+
+    let W = window.innerWidth;
+    let H = window.innerHeight;
+    let PW = Math.max(160, Math.floor(W / PIXEL_SCALE));
+    let PH = Math.max(120, Math.floor(H / PIXEL_SCALE));
+    let FLOOR_Y = Math.round(PH * 0.76);
+
+    function resize() {
+      W = Math.max(1, window.innerWidth);
+      H = Math.max(1, window.innerHeight);
+      canvas.width = W;
+      canvas.height = H;
+      ctx.imageSmoothingEnabled = false;
+
+      PW = Math.max(160, Math.floor(W / PIXEL_SCALE));
+      PH = Math.max(120, Math.floor(H / PIXEL_SCALE));
+      pixelCanvas.width = PW;
+      pixelCanvas.height = PH;
+      pctx.imageSmoothingEnabled = false;
+
+      FLOOR_Y = Math.round(PH * 0.76);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    const keys = { left: false, right: false, jump: false, run: false, low: false };
+    const RUN_SPEED = 145;
+    const WALK_SPEED = 92;
+    const SLIDE_SPEED = RUN_SPEED * 2;
+    const SLIDE_DURATION = 1.0;
+    const SLIDE_COOLDOWN = 2.0;
+    const BACKFLIP_DURATION = 0.52;
+
+    const CAGE_WORLD_X = 6200;
+    const CAGE_WIDTH = 132;
+    const CAGE_HEIGHT = 112;
+
+    const player = {
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      onGround: true,
+      walkCycle: 0,
+      height: Math.round(124 / PIXEL_SCALE),
+      slideTimer: 0,
+      slideCooldown: 0,
+      backflipTimer: 0,
+      backflipDir: 1,
+      backflipAngle: 0,
+      punchTimer: 0
+    };
+
+    // Camera focuses directly on a world-space point (camFocusX, camFocusY)
+    let camFocusX = player.x;
+    let camFocusY = FLOOR_Y - player.height * 0.5;
+    let cameraZoom = 1.0;
+    let targetCameraZoom = 1.0;
+    let cameraFocus = "player"; // "player" | "zoltan" | "normal"
+
+    let promptDismissed = false;
+    let cutsceneTriggered = false;
+    let cutsceneActive = false;
+    let skipCutscene = false;
+    let approachingForCutscene = false;
+    let inCageSequence = false;
+    let cagePunchAnimActive = false;
+    let cageUnlocked = false;
+    let cagePunchCount = 0;
+    let cageShakeTimer = 0;
+    let cageLowMode = false;
+    let cageLocked = false;
+    const dustParticles = [];
+
+    // -----------------------------------------
+    // Hell Effects State (embers, ash, fire flicker, heat distortion)
+    // -----------------------------------------
+    const emberParticles = [];
+    const ashParticles = [];
+    const MAX_EMBERS = 65;
+    const MAX_ASH = 42;
+    let ambientFlicker = 0;
+
+    function createEmber(randomY = false) {
+      return {
+        x: Math.random() * PW,
+        y: randomY ? Math.random() * PH : PH + Math.random() * 18,
+        vx: -10 + Math.random() * 20,
+        vy: 18 + Math.random() * 34,
+        swayAmp: 6 + Math.random() * 12,
+        swayFreq: 1.5 + Math.random() * 2.5,
+        phase: Math.random() * Math.PI * 2,
+        size: Math.random() < 0.72 ? 1 : 2,
+        life: 0.7 + Math.random() * 0.6,
+        color: ["#ff4500", "#ff6a00", "#ff9e1b", "#ffd166"][Math.floor(Math.random() * 4)]
+      };
+    }
+
+    function createAsh(randomX = false) {
+      return {
+        x: randomX ? Math.random() * PW : PW + Math.random() * 24,
+        y: Math.random() * (FLOOR_Y + 20),
+        vx: -(12 + Math.random() * 18),
+        vy: 4 + Math.random() * 10,
+        phase: Math.random() * Math.PI * 2,
+        size: 1,
+        alpha: 0.25 + Math.random() * 0.35
+      };
+    }
+
+    function initHellEffects() {
+      emberParticles.length = 0;
+      ashParticles.length = 0;
+      for (let i = 0; i < MAX_EMBERS; i++) emberParticles.push(createEmber(true));
+      for (let i = 0; i < MAX_ASH; i++) ashParticles.push(createAsh(true));
+    }
+    initHellEffects();
+
+    function updateHellEffects(dt, time) {
+      ambientFlicker =
+        Math.sin(time * 9.5) * 0.03 +
+        Math.sin(time * 23.1) * 0.015 +
+        (Math.random() - 0.5) * 0.02;
+
+      for (let i = 0; i < emberParticles.length; i++) {
+        const e = emberParticles[i];
+        e.y -= e.vy * dt;
+        e.x += (e.vx + Math.sin(time * e.swayFreq + e.phase) * e.swayAmp) * dt;
+        e.life -= dt * 0.18;
+        if (e.y < -8 || e.x < -12 || e.x > PW + 12 || e.life <= 0) {
+          emberParticles[i] = createEmber(false);
+        }
+      }
+
+      for (let i = 0; i < ashParticles.length; i++) {
+        const a = ashParticles[i];
+        a.x += a.vx * dt;
+        a.y += (a.vy + Math.sin(time * 1.7 + a.phase) * 5) * dt;
+        if (a.x < -10 || a.y > PH + 8) {
+          ashParticles[i] = createAsh(false);
+        }
+      }
+    }
+
+    function drawHellAtmosphereBehind(time) {
+      // Warm crimson/orange atmospheric haze over the lava background
+      const grad = pctx.createLinearGradient(0, 0, 0, PH);
+      grad.addColorStop(0, "rgba(40, 0, 0, 0.35)");
+      grad.addColorStop(0.55, "rgba(110, 18, 0, 0.16)");
+      grad.addColorStop(1, "rgba(255, 68, 0, 0.30)");
+      pctx.fillStyle = grad;
+      pctx.fillRect(0, 0, PW, PH);
+
+      // Drifting dark ash flakes in the distance
+      for (const a of ashParticles) {
+        pctx.globalAlpha = a.alpha;
+        pctx.fillStyle = "#2b1612";
+        pctx.fillRect(Math.round(a.x), Math.round(a.y), a.size, a.size);
+      }
+      pctx.globalAlpha = 1;
+
+      // Subtle rising glow strip right behind the horizon
+      const pulse = 0.16 + Math.sin(time * 3.1) * 0.05 + ambientFlicker;
+      const horizonGlow = pctx.createLinearGradient(0, FLOOR_Y - 38, 0, FLOOR_Y + 8);
+      horizonGlow.addColorStop(0, "rgba(255, 80, 0, 0)");
+      horizonGlow.addColorStop(1, `rgba(255, 70, 0, ${Math.max(0.05, Math.min(0.4, pulse))})`);
+      pctx.fillStyle = horizonGlow;
+      pctx.fillRect(0, FLOOR_Y - 38, PW, 46);
+    }
+
+    function drawHellEffectsFront(time) {
+      // Rising glowing embers across the foreground
+      for (const e of emberParticles) {
+        const flicker = 0.65 + Math.sin(time * 14 + e.phase) * 0.35;
+        pctx.globalAlpha = Math.max(0, Math.min(1, e.life * flicker));
+        pctx.fillStyle = e.color;
+        pctx.fillRect(Math.round(e.x), Math.round(e.y), e.size, e.size);
+      }
+      pctx.globalAlpha = 1;
+
+      // Subtle firelight tint flash across the entire frame
+      const tintAlpha = Math.max(0.02, Math.min(0.16, 0.07 + ambientFlicker));
+      pctx.fillStyle = `rgba(255, 48, 0, ${tintAlpha})`;
+      pctx.fillRect(0, 0, PW, PH);
+
+      // Heat shimmer glow at the bottom edge of the screen
+      const bottomHeat = pctx.createLinearGradient(0, PH - 26, 0, PH);
+      bottomHeat.addColorStop(0, "rgba(255, 60, 0, 0)");
+      bottomHeat.addColorStop(1, "rgba(255, 85, 10, 0.24)");
+      pctx.fillStyle = bottomHeat;
+      pctx.fillRect(0, PH - 26, PW, 26);
+    }
+
+    skipDialogueBtn.addEventListener("click", () => {
+      if (!cutsceneActive || skipCutscene) return;
+      skipCutscene = true;
+      skipDialogueBtn.classList.remove("visible");
+      setSubtitle("");
+      stopVoiceImmediately();
+    });
+
+    function getZoltanDrawHeight() {
+      const dist = Math.max(0, ZOLTAN_WORLD_X - player.x);
+      const proximity = Math.max(0, Math.min(1, 1 - dist / ZOLTAN_WORLD_X));
+      const scale = 0.24 + Math.pow(proximity, 1.2) * 1.16;
+      return Math.max(12, Math.round(ZOLTAN_BASE_HEIGHT * scale));
+    }
+
+    function setSubtitle(text) {
+      if (!text) {
+        subtitlesBox.textContent = "";
+        subtitlesBox.classList.remove("visible");
+        return;
+      }
+      subtitlesBox.textContent = text;
+      subtitlesBox.classList.add("visible");
+    }
+
+    function waitPausable(ms, cancelOnSkip = false) {
+      return new Promise((resolve) => {
+        let remaining = ms;
+        let prev = performance.now();
+        function tick(now) {
+          if (cancelOnSkip && skipCutscene) {
+            resolve();
+            return;
+          }
+          const delta = now - prev;
+          prev = now;
+          if (!isPaused) remaining -= delta;
+          if (remaining <= 0) resolve();
+          else requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      });
+    }
+
+    function walkPlayerCloseToZoltan() {
+      return new Promise((resolve) => {
+        approachingForCutscene = true;
+        player.facing = 1;
+        player.slideTimer = 0;
+        player.backflipTimer = 0;
+        player.y = 0;
+        player.vy = 0;
+        player.onGround = true;
+        keys.low = false;
+        function step() {
+          if (!approachingForCutscene) {
+            resolve();
+            return;
+          }
+          if (!isPaused) {
+            const dist = CONVERSATION_PLAYER_X - player.x;
+            if (dist <= 3) {
+              player.x = CONVERSATION_PLAYER_X;
+              player.vx = 0;
+              approachingForCutscene = false;
+              resolve();
+              return;
+            }
+            player.vx = Math.min(WALK_SPEED * 1.15, Math.max(45, dist * 3.2));
+            player.x += player.vx * (1 / 60);
+            player.walkCycle += (1 / 60) * 12;
+          }
+          requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      });
+    }
+
+    function playCagePunchAnimation() {
+      return new Promise((resolve) => {
+        let punchesDone = 0;
+        const totalPunches = 2;
+
+        function doPunch() {
+          if (isPaused) {
+            requestAnimationFrame(doPunch);
+            return;
+          }
+          player.punchTimer = 0.34;
+          cageShakeTimer = 0.22;
+          spawnDust(player.x + player.facing * 12, 5);
+          punchesDone++;
+          cagePunchCount = punchesDone;
+
+          setTimeout(() => {
+            if (punchesDone < totalPunches) {
+              setTimeout(doPunch, 380);
+            } else {
+              resolve();
+            }
+          }, 420);
+        }
+
+        doPunch();
+      });
+    }
+
+    async function runCageSequence() {
+      inCageSequence = true;
+      cagePunchAnimActive = true;
+      cageUnlocked = false;
+      cagePunchCount = 0;
+
+      // Move to a different place and location inside the cage sprite
+      player.x = CAGE_WORLD_X;
+      player.y = 0;
+      player.vx = 0;
+      player.vy = 0;
+      player.onGround = true;
+      player.facing = 1;
+      camFocusX = player.x;
+      camFocusY = FLOOR_Y - player.height * 0.5;
+      cameraFocus = "player";
+      targetCameraZoom = 2.05;
+
+      // Fade back in
+      fadeOverlay.classList.remove("visible");
+      await waitPausable(900);
+
+      // Punch animation inside the cage (2 punches, zoomed into player)
+      await playCagePunchAnimation();
+
+      // After 2 punches, return camera to normal and allow moving around (still inside cage bounds)
+      cagePunchAnimActive = false;
+      cageUnlocked = true;
+      cameraFocus = "normal";
+      targetCameraZoom = 1.0;
+
+      // 11 seconds into the cage: switch player to Player Low in the middle of the cage floor and lock all movement/actions
+      await waitPausable(11000);
+      cageLowMode = true;
+      cageLocked = true;
+      keys.left = false;
+      keys.right = false;
+      keys.jump = false;
+      keys.run = false;
+      keys.low = false;
+      player.x = CAGE_WORLD_X;
+      player.y = 0;
+      player.vx = 0;
+      player.vy = 0;
+      player.slideTimer = 0;
+      player.backflipTimer = 0;
+      player.onGround = true;
+      player.facing = 1;
+    }
+
+    async function runZoltanCutscene() {
+      if (cutsceneTriggered) return;
+      cutsceneTriggered = true;
+      cutsceneActive = true;
+      dismissSpawnPrompt();
+
+      keys.left = false;
+      keys.right = false;
+      keys.run = false;
+      keys.low = false;
+      player.slideTimer = 0;
+      player.backflipTimer = 0;
+      player.y = 0;
+      player.vy = 0;
+      player.onGround = true;
+
+      // Walk the player up close to Zoltan before starting the conversation
+      await walkPlayerCloseToZoltan();
+
+      player.vx = 0;
+      player.vy = 0;
+      player.y = 0;
+      player.onGround = true;
+      player.slideTimer = 0;
+      player.backflipTimer = 0;
+      player.facing = 1;
+
+      skipCutscene = false;
+      skipDialogueBtn.classList.add("visible");
+
+      // 1. Zoom directly to center of Zoltan + ZoltanDialogue.wav
+      if (!skipCutscene) {
+        cameraFocus = "zoltan";
+        targetCameraZoom = 1.65;
+        setSubtitle('So, you died. From what, a wasp?');
+        await playVoiceWav("d1", 6000);
+      }
+
+      // 2. Zoom directly to center of player for 8 seconds
+      if (!skipCutscene) {
+        cameraFocus = "player";
+        targetCameraZoom = 1.9;
+        setSubtitle('Wait why did i get sent to hell? I was a good person! Wait.. why did i get sent to hell without going to the final judgement?');
+        await waitPausable(8000, true);
+      }
+
+      // 3. Zoom directly to center of Zoltan + ZoltanDialogue2.wav
+      if (!skipCutscene) {
+        cameraFocus = "zoltan";
+        targetCameraZoom = 1.65;
+        setSubtitle('Well, since you didnt get sent to the final judgement, where they choose whether you go to go to hell or heaven, there was probably an error.... maybe? Well guess what, your stuck with me NOW!');
+        await playVoiceWav("d2", 12000);
+      }
+
+      // 4. Switch directly to center of player for 2 seconds
+      if (!skipCutscene) {
+        cameraFocus = "player";
+        targetCameraZoom = 1.95;
+        setSubtitle('YOU CANT DO THIS');
+        await waitPausable(2000, true);
+      }
+
+      // 5. Zoom directly to center of Zoltan + ZoltanDialogue3.wav
+      if (!skipCutscene) {
+        cameraFocus = "zoltan";
+        targetCameraZoom = 1.65;
+        setSubtitle('Whos going to stop me? Nobody. Im going to keep here for the rest of your life, and I will torture you.');
+        await playVoiceWav("d3", 10000);
+      }
+
+      // 6. Switch directly to center of player for 2 seconds
+      if (!skipCutscene) {
+        cameraFocus = "player";
+        targetCameraZoom = 1.95;
+        setSubtitle('Why are you doing this to me?');
+        await waitPausable(2000, true);
+      }
+
+      // 7. Zoom directly to center of Zoltan + ZoltanDialogue4.wav
+      if (!skipCutscene) {
+        cameraFocus = "zoltan";
+        targetCameraZoom = 1.65;
+        setSubtitle('Well... your special, your a god, a powerful one. And guess what? I... Hate... THEM. So, since i dont like gods overpopulating, i decided to kill them, one, by, ONE. For now, youll be in a cage while im dealing with the other sinners, and dont even THINK, about escaping...');
+        await playVoiceWav("d4", 30000);
+      }
+
+      // 8. Hide skip button, fade out after last dialogue, then enter cage sequence
+      skipDialogueBtn.classList.remove("visible");
+      setSubtitle("");
+      fadeOverlay.classList.add("visible");
+      await waitPausable(skipCutscene ? 900 : 2000);
+
+      cutsceneActive = false;
+      await runCageSequence();
+    }
+
+    function dismissSpawnPrompt() {
+      if (promptDismissed) return;
+      promptDismissed = true;
+      spawnPrompt.classList.add("fade-out");
+    }
+
+    function spawnDust(worldX, count = 4) {
+      for (let i = 0; i < count; i++) {
+        dustParticles.push({
+          x: worldX + (Math.random() - 0.5) * 9,
+          y: 1 + Math.random() * 2.5,
+          vx: (Math.random() - 0.5) * 24,
+          vy: 10 + Math.random() * 20,
+          life: 0.45 + Math.random() * 0.25,
+          maxLife: 0.7,
+          size: 1 + Math.floor(Math.random() * 2)
+        });
+      }
+    }
+
+    function tryStartSlide() {
+      if (isPaused || cutsceneActive || cagePunchAnimActive || cageLocked || player.slideCooldown > 0 || player.slideTimer > 0) return false;
+      const moveDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      const isRunning = keys.run && (moveDir !== 0 || Math.abs(player.vx) >= RUN_SPEED * 0.7);
+      if (!isRunning) return false;
+      const slideDir = moveDir !== 0 ? moveDir : player.facing;
+      player.facing = slideDir;
+      player.slideTimer = SLIDE_DURATION;
+      player.slideCooldown = SLIDE_COOLDOWN;
+      player.backflipTimer = 0;
+      player.vx = slideDir * SLIDE_SPEED;
+      if (!player.onGround) player.vy = 0;
+      spawnDust(player.x - slideDir * 6, 6);
+      return true;
+    }
+
+    function tryJump() {
+      if (cutsceneActive || cagePunchAnimActive || cageLocked) return;
+      if (player.onGround) {
+        player.vy = 210;
+        player.onGround = false;
+        spawnDust(player.x, 7);
+      }
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (isPaused || cutsceneActive || cagePunchAnimActive || cageLocked) return;
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+        keys.right = true;
+        dismissSpawnPrompt();
+      }
+      if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") {
+        if (!keys.low) tryStartSlide();
+        keys.low = true;
+      }
+      if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+        if (player.slideTimer <= 0 && !keys.low && !keys.jump) tryJump();
+        keys.jump = true;
+      }
+      if (e.key === "Shift") keys.run = true;
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
+      if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") keys.low = false;
+      if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") keys.jump = false;
+      if (e.key === "Shift") keys.run = false;
+    });
+
+    window.addEventListener("blur", () => {
+      keys.left = false;
+      keys.right = false;
+      keys.low = false;
+      keys.jump = false;
+      keys.run = false;
+    });
+
+    function drawVolcanos(time) {
+      if (!volcanoLoaded || volcanoSprite.naturalWidth <= 0) return;
+
+      // Hill-like parallax scrolling in the background behind the ground and characters
+      const parallax = 0.25;
+      const offsetX = camFocusX * parallax;
+      const halfViewW = (PW * 0.5) / cameraZoom;
+      const viewLeft = offsetX - halfViewW - 220;
+      const viewRight = offsetX + halfViewW + 220;
+
+      const spacing = 190;
+      const startIdx = Math.floor(viewLeft / spacing);
+      const endIdx = Math.ceil(viewRight / spacing);
+
+      pctx.save();
+      pctx.filter = "blur(1.6px)";
+      for (let i = startIdx; i <= endIdx; i++) {
+        const hash = ((Math.sin(i * 78.233) * 43758.5453) % 1 + 1) % 1;
+        const scale = 0.65 + hash * 0.65;
+        const drawH = Math.max(40, Math.round(PH * 0.42 * scale));
+        const aspect = volcanoSprite.naturalWidth / volcanoSprite.naturalHeight;
+        const drawW = Math.max(40, Math.round(drawH * aspect));
+
+        const worldX = i * spacing + (hash - 0.5) * 65;
+        const screenX = Math.round(PW * 0.5 + (worldX - offsetX) - drawW * 0.5);
+        // Base sits right at/slightly below the horizon line
+        const baseY = FLOOR_Y + 6;
+        const screenY = Math.round(baseY - drawH);
+
+        pctx.globalAlpha = 1.0;
+        pctx.drawImage(volcanoSprite, screenX, screenY, drawW, drawH);
+      }
+      pctx.restore();
+    }
+
+    function drawVoid() {
+      // Calculate visible world X range so redground always covers the screen
+      const halfViewW = (PW * 0.5) / cameraZoom;
+      const viewLeft = camFocusX - halfViewW - 64;
+      const viewRight = camFocusX + halfViewW + 64;
+      const groundH = Math.max(24, PH - FLOOR_Y + 60);
+
+      if (redGroundLoaded && redGroundSprite.naturalWidth > 0) {
+        const tileH = Math.max(24, Math.round(redGroundSprite.naturalHeight));
+        const tileW = Math.max(16, Math.round(redGroundSprite.naturalWidth));
+        const startX = Math.floor(viewLeft / tileW) * tileW;
+
+        for (let x = startX; x < viewRight; x += tileW) {
+          pctx.drawImage(redGroundSprite, x, FLOOR_Y, tileW, Math.max(tileH, groundH));
+        }
+      } else {
+        pctx.fillStyle = "#5a1414";
+        pctx.fillRect(viewLeft, FLOOR_Y, viewRight - viewLeft, groundH);
+      }
+
+      // Subtle glowing crack-edge highlight right along the ground surface
+      pctx.fillStyle = "rgba(255, 95, 20, 0.25)";
+      pctx.fillRect(viewLeft, FLOOR_Y, viewRight - viewLeft, 1);
+
+      for (const p of dustParticles) {
+        pctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        pctx.fillStyle = p.color || "#8a3a22";
+        pctx.fillRect(Math.round(p.x), Math.round(FLOOR_Y - p.y), p.size, p.size);
+      }
+      pctx.globalAlpha = 1;
+    }
+
+    function drawRockSpikes() {
+      if (!rockSpikesLoaded || rockSpikesSprite.naturalWidth <= 0) return;
+
+      const halfViewW = (PW * 0.5) / cameraZoom;
+      const viewLeft = camFocusX - halfViewW - 140;
+      const viewRight = camFocusX + halfViewW + 140;
+
+      const baseH = Math.max(18, Math.round(rockSpikesSprite.naturalHeight * 0.55));
+      const baseW = Math.max(16, Math.round(baseH * (rockSpikesSprite.naturalWidth / rockSpikesSprite.naturalHeight)));
+      const spacing = Math.max(baseW + 44, 150);
+
+      const startIdx = Math.floor(viewLeft / spacing);
+      const endIdx = Math.ceil(viewRight / spacing);
+
+      for (let i = startIdx; i <= endIdx; i++) {
+        // Leave a clean gap right around the cage center so it doesn't clutter inside the cage
+        const worldX = i * spacing;
+        if (Math.abs(worldX - CAGE_WORLD_X) < CAGE_WIDTH * 0.65) continue;
+
+        const jitter = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
+        const scale = 0.72 + jitter * 0.45;
+        const drawW = Math.max(12, Math.round(baseW * scale));
+        const drawH = Math.max(14, Math.round(baseH * scale));
+        const x = Math.round(worldX - drawW * 0.5);
+
+        // Upside-down on the ground: flipped vertically along FLOOR_Y
+        pctx.save();
+        pctx.translate(x + drawW * 0.5, FLOOR_Y);
+        pctx.scale(1, -1);
+        pctx.drawImage(rockSpikesSprite, -drawW * 0.5, 0, drawW, drawH);
+        pctx.restore();
+      }
+    }
+
+    function drawZoltan(time) {
+      if (inCageSequence) return;
+      const dist = Math.max(0, ZOLTAN_WORLD_X - player.x);
+      const proximity = Math.max(0, Math.min(1, 1 - dist / ZOLTAN_WORLD_X));
+      const drawH = getZoltanDrawHeight();
+      const aspect = (zoltanLoaded && zoltanSprite.naturalHeight > 0)
+        ? (zoltanSprite.naturalWidth / zoltanSprite.naturalHeight)
+        : 0.65;
+      const drawW = Math.max(8, Math.round(drawH * aspect));
+
+      const parallaxOffset = cutsceneTriggered ? 0 : -(dist * 0.08);
+      const screenX = Math.round(ZOLTAN_WORLD_X + parallaxOffset);
+      const bob = Math.sin(time * 2.2) * (0.6 + proximity * 1.8);
+      const screenY = Math.round(FLOOR_Y - bob);
+      const visibility = cutsceneTriggered ? 1 : Math.max(0.35, Math.min(1, 0.35 + proximity * 0.65));
+
+      pctx.save();
+      pctx.globalAlpha = visibility;
+      pctx.translate(screenX, screenY);
+      pctx.scale(ZOLTAN_FLIP_X, 1);
+      if (zoltanLoaded && zoltanSprite.naturalWidth > 0) {
+        pctx.drawImage(zoltanSprite, -Math.round(drawW / 2), -drawH, drawW, drawH);
+      } else {
+        pctx.fillStyle = "#b899ff";
+        pctx.fillRect(-Math.round(drawW / 2), -drawH, drawW, drawH);
+      }
+      pctx.restore();
+    }
+
+    function drawCageBack() {
+      // No gray fallback block behind the cage
+    }
+
+    function drawCageFront() {
+      if (!inCageSequence) return;
+      const shakeX = cageShakeTimer > 0 ? Math.round((Math.random() - 0.5) * 5) : 0;
+      const x = Math.round(CAGE_WORLD_X - CAGE_WIDTH * 0.5 + shakeX);
+      const y = Math.round(FLOOR_Y - CAGE_HEIGHT);
+
+      pctx.save();
+      if (cageLoaded && cageSprite.naturalWidth > 0) {
+        pctx.drawImage(cageSprite, x, y, CAGE_WIDTH, CAGE_HEIGHT);
+      }
+      pctx.restore();
+    }
+
+    function drawPlayer(time) {
+      const screenX = player.x;
+      const screenY = FLOOR_Y - player.y;
+
+      const forceIdleBody = cutsceneActive || approachingForCutscene;
+      const isPunching = player.punchTimer > 0;
+      const isBackflipping = !forceIdleBody && !isPunching && player.backflipTimer > 0 && !player.onGround;
+      const isSliding = !forceIdleBody && !isPunching && !isBackflipping && player.slideTimer > 0;
+      const isLow = !forceIdleBody && !isPunching && !isBackflipping && !isSliding && (keys.low || cageLowMode) && player.onGround;
+
+      let activeSprite = playerSprite;
+      let activeLoaded = spriteLoaded;
+      if (isPunching && punchSpriteLoaded && playerPunchSprite.naturalWidth > 0) {
+        activeSprite = playerPunchSprite;
+        activeLoaded = punchSpriteLoaded;
+      } else if (isBackflipping && lowSpriteLoaded && playerLowSprite.naturalWidth > 0) {
+        activeSprite = playerLowSprite;
+        activeLoaded = lowSpriteLoaded;
+      } else if (isSliding && slideSpriteLoaded && playerSlideSprite.naturalWidth > 0) {
+        activeSprite = playerSlideSprite;
+        activeLoaded = slideSpriteLoaded;
+      } else if (isLow && lowSpriteLoaded && playerLowSprite.naturalWidth > 0) {
+        activeSprite = playerLowSprite;
+        activeLoaded = lowSpriteLoaded;
+      }
+
+      const moving = !isPunching && !isBackflipping && !isSliding && !isLow && Math.abs(player.vx) > 5 && player.onGround;
+      const bobY = (isPunching || isBackflipping || isSliding || isLow) ? 0 : (moving ? Math.abs(Math.sin(player.walkCycle)) * 2.2 : Math.sin(time * 4) * 0.6);
+      const tilt = isBackflipping ? player.backflipAngle : (moving ? Math.sin(player.walkCycle) * 0.045 : 0);
+
+      const drawH = player.height;
+      const drawW = (activeLoaded && activeSprite.naturalWidth > 0)
+        ? Math.round(drawH * (activeSprite.naturalWidth / activeSprite.naturalHeight))
+        : 18;
+      const drawY = isBackflipping ? -Math.round(drawH * 0.5) : -drawH;
+
+      pctx.save();
+      const pivotY = isBackflipping ? screenY - player.height * 0.5 : screenY;
+      pctx.translate(Math.round(screenX), Math.round(pivotY - bobY));
+      pctx.rotate(tilt);
+      pctx.scale(player.facing * SPRITE_DEFAULT_DIR, 1);
+
+      if (activeLoaded && activeSprite.naturalWidth > 0) {
+        pctx.drawImage(activeSprite, -Math.round(drawW / 2), drawY, drawW, drawH);
+      } else {
+        pctx.fillStyle = isPunching ? "#ff9999" : "#e8d2ff";
+        pctx.fillRect(-Math.round(drawW / 2), drawY, drawW, drawH);
+        pctx.strokeStyle = "#ffffff";
+        pctx.strokeRect(-Math.round(drawW / 2), drawY, drawW, drawH);
+      }
+      pctx.restore();
+    }
+
+    let dustCooldown = 0;
+
+    function update(dt, time) {
+      if (isPaused) return;
+      updateHellEffects(dt, time);
+
+      if (player.slideCooldown > 0) player.slideCooldown = Math.max(0, player.slideCooldown - dt);
+      if (player.punchTimer > 0) player.punchTimer = Math.max(0, player.punchTimer - dt);
+      if (cageShakeTimer > 0) cageShakeTimer = Math.max(0, cageShakeTimer - dt);
+
+      if (approachingForCutscene) {
+        player.y = 0;
+        player.vy = 0;
+        player.onGround = true;
+        player.slideTimer = 0;
+        player.backflipTimer = 0;
+      } else if (cutsceneActive || cagePunchAnimActive || cageLocked) {
+        player.y = 0;
+        player.vy = 0;
+        player.onGround = true;
+        player.slideTimer = 0;
+        player.backflipTimer = 0;
+        player.vx = 0;
+        keys.left = false;
+        keys.right = false;
+        keys.jump = false;
+        keys.low = false;
+        keys.run = false;
+        if (cageLocked) {
+          player.x = CAGE_WORLD_X;
+        }
+      } else if (player.slideTimer > 0) {
+        player.slideTimer = Math.max(0, player.slideTimer - dt);
+        if (player.slideTimer > 0) {
+          player.vx = player.facing * SLIDE_SPEED;
+          if (!player.onGround) player.vy = 0;
+        } else {
+          player.vx = 0;
+        }
+      } else if ((keys.low || cageLowMode) && player.onGround) {
+        player.vx = 0;
+      } else {
+        const moveSpeed = keys.run ? RUN_SPEED : WALK_SPEED;
+        const accel = player.onGround ? 800 : 460;
+        const friction = player.onGround ? 670 : 135;
+        let dir = 0;
+        if (keys.left) dir -= 1;
+        if (keys.right) dir += 1;
+        if (dir !== 0) {
+          player.facing = dir;
+          player.vx += dir * accel * dt;
+          if (Math.abs(player.vx) > moveSpeed) player.vx = dir * moveSpeed;
+        } else {
+          player.vx = Math.abs(player.vx) <= friction * dt ? 0 : player.vx - Math.sign(player.vx) * friction * dt;
+        }
+      }
+
+      if (!approachingForCutscene) {
+        player.x += player.vx * dt;
+      }
+
+      if (inCageSequence) {
+        // Keep player inside the cage sprite bounds so they cannot move out
+        const minX = CAGE_WORLD_X - CAGE_WIDTH * 0.5 + 16;
+        const maxX = CAGE_WORLD_X + CAGE_WIDTH * 0.5 - 16;
+        if (player.x < minX) {
+          player.x = minX;
+          player.vx = 0;
+        } else if (player.x > maxX) {
+          player.x = maxX;
+          player.vx = 0;
+        }
+      } else if (player.x > ZOLTAN_WORLD_X - 48) {
+        player.x = ZOLTAN_WORLD_X - 48;
+        player.vx = 0;
+      }
+
+      if (!cutsceneTriggered && (ZOLTAN_WORLD_X - player.x) <= CUTSCENE_TRIGGER_DIST) {
+        runZoltanCutscene();
+      }
+
+      if (!player.onGround && player.slideTimer <= 0) {
+        player.vy -= 485 * dt;
+        player.y += player.vy * dt;
+        if (player.y <= 0) {
+          player.y = 0;
+          player.vy = 0;
+          player.onGround = true;
+          spawnDust(player.x, 6);
+        }
+      }
+
+      if (Math.abs(player.vx) > 7 && player.onGround && !keys.low && player.slideTimer <= 0) {
+        player.walkCycle += dt * (keys.run ? 16 : 11);
+        dustCooldown -= dt;
+        if (dustCooldown <= 0) {
+          spawnDust(player.x - player.facing * 4, 2);
+          dustCooldown = keys.run ? 0.12 : 0.2;
+        }
+      } else if (!approachingForCutscene) {
+        player.walkCycle = 0;
+      }
+
+      for (let i = dustParticles.length - 1; i >= 0; i--) {
+        const p = dustParticles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy -= 60 * dt;
+        p.life -= dt;
+        if (p.life <= 0) dustParticles.splice(i, 1);
+      }
+
+      // World-space center point of whichever sprite the camera is focused on
+      let targetFocusX = player.x;
+      let targetFocusY = PH * 0.5;
+      if (cutsceneActive) {
+        if (cameraFocus === "zoltan") {
+          targetFocusX = ZOLTAN_WORLD_X;
+          targetFocusY = FLOOR_Y - getZoltanDrawHeight() * 0.5;
+        } else {
+          targetFocusX = player.x;
+          targetFocusY = FLOOR_Y - player.y - player.height * 0.5;
+        }
+      } else if (cagePunchAnimActive) {
+        targetFocusX = player.x;
+        targetFocusY = FLOOR_Y - player.y - player.height * 0.5;
+      }
+
+      cameraZoom += (targetCameraZoom - cameraZoom) * Math.min(1, dt * 6);
+      camFocusX += (targetFocusX - camFocusX) * Math.min(1, dt * 7);
+      camFocusY += (targetFocusY - camFocusY) * Math.min(1, dt * 7);
+    }
+
+    function loop(now) {
+      const dt = isPaused ? 0 : Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const time = now / 1000;
+
+      update(dt, time);
+
+      pctx.save();
+      pctx.fillStyle = "#000000";
+      pctx.fillRect(0, 0, PW, PH);
+
+      if (lavaBgLoaded && lavaBgSprite.naturalWidth > 0) {
+        pctx.drawImage(lavaBgSprite, 0, 0, PW, PH);
+      }
+
+      drawHellAtmosphereBehind(time);
+      drawVolcanos(time);
+
+      // Put (camFocusX, camFocusY) directly at the center of the screen and zoom around it
+      pctx.save();
+      pctx.translate(PW * 0.5, PH * 0.5);
+      pctx.scale(cameraZoom, cameraZoom);
+      pctx.translate(-camFocusX, -camFocusY);
+
+      drawVoid();
+      drawRockSpikes();
+      drawZoltan(time);
+      drawCageBack();
+      drawPlayer(time);
+      drawCageFront();
+      pctx.restore();
+
+      drawHellEffectsFront(time);
+      pctx.restore();
+
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, W, H);
+      ctx.drawImage(pixelCanvas, 0, 0, PW, PH, 0, 0, W, H);
+
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

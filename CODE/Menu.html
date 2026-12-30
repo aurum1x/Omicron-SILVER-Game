@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Menu</title>
+  <style>
+    @font-face {
+      font-family: "VCR OSD Mono";
+      src: url("../TEXTFONTS/VCR_OSD_MONO_1.001.ttf") format("truetype");
+      font-weight: normal;
+      font-style: normal;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000;
+      color: #fff;
+      font-family: "VCR OSD Mono", monospace;
+      overflow: hidden;
+      touch-action: manipulation;
+      -ms-touch-action: manipulation;
+    }
+
+    #disclaimer {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      text-align: center;
+      padding: 48px 24px 32px;
+      opacity: 1;
+      transition: opacity 0.7s steps(6, end);
+      cursor: pointer;
+      z-index: 25;
+    }
+
+    #disclaimer.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .disclaimer-body {
+      margin: auto;
+      max-width: 760px;
+      font-size: 1.2rem;
+      line-height: 1.7;
+    }
+
+    .disclaimer-note {
+      font-size: 0.9rem;
+      opacity: 0.75;
+      letter-spacing: 0.08em;
+    }
+
+    #menu {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 36px 24px 28px;
+      opacity: 0;
+      transition: opacity 0.7s steps(6, end);
+      z-index: 10;
+    }
+
+    #menu.visible {
+      opacity: 1;
+    }
+
+    #menu.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #logo {
+      width: min(92vw, 900px);
+      max-height: 56vh;
+      object-fit: contain;
+      image-rendering: pixelated;
+    }
+
+    .menu-options {
+      margin: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    #continue-btn {
+      background: transparent;
+      color: #fff;
+      border: 0;
+      font-family: inherit;
+      font-size: 2rem;
+      letter-spacing: 0.12em;
+      cursor: pointer;
+      padding: 8px 16px;
+    }
+
+    #continue-btn:hover {
+      text-decoration: underline;
+    }
+
+    #version {
+      position: fixed;
+      left: 20px;
+      bottom: 16px;
+      font-size: 0.9rem;
+      opacity: 0.7;
+    }
+
+    #file-saver {
+      position: fixed;
+      inset: 0;
+      background: #ff00ff;
+      color: #000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 36px;
+      padding: 32px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.6s steps(6, end);
+      z-index: 14;
+    }
+
+    #file-saver.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    #file-saver.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .file-heading {
+      font-size: clamp(1.8rem, 4vw, 3rem);
+      color: #000;
+      text-align: center;
+      letter-spacing: 0.08em;
+    }
+
+    .file-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(220px, 1fr));
+      gap: 20px;
+      width: min(820px, 92vw);
+    }
+
+    .file-slot {
+      background: #140014;
+      color: #fff;
+      border: 4px solid #000;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      text-align: left;
+    }
+
+    .file-slot-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .file-title {
+      font-size: 1.1rem;
+      color: #ff80ff;
+    }
+
+    .file-meta {
+      font-size: 0.8rem;
+      opacity: 0.85;
+    }
+
+    .file-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+
+    .file-btn {
+      background: #fff;
+      color: #000;
+      border: 2px solid #000;
+      font-family: inherit;
+      font-size: 0.8rem;
+      padding: 8px 12px;
+      cursor: pointer;
+    }
+
+    .file-btn:hover {
+      background: #ffe6ff;
+    }
+
+    .file-btn.danger {
+      background: #300;
+      color: #fff;
+      border-color: #fff;
+    }
+
+    #stage-select {
+      position: fixed;
+      inset: 0;
+      background: #d4af37;
+      color: #000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 44px;
+      padding: 32px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.8s steps(8, end);
+      z-index: 15;
+    }
+
+    #stage-select.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    #stage-select.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .stage-heading {
+      font-size: clamp(2rem, 4.8vw, 3.8rem);
+      color: #000;
+      text-align: center;
+      letter-spacing: 0.08em;
+    }
+
+    .stage-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(120px, 1fr));
+      gap: 28px;
+      width: min(1000px, 95vw);
+    }
+
+    .stage-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .stage-btn {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: #111;
+      border: 4px solid #000;
+      padding: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .stage-btn img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      image-rendering: pixelated;
+    }
+
+    .stage-btn:hover:not(:disabled) {
+      transform: translateY(-4px);
+    }
+
+    .stage-btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    .stage-label {
+      font-size: 0.95rem;
+      color: #000;
+      text-align: center;
+    }
+
+    .stage-difficulty {
+      font-size: 0.78rem;
+      color: #000;
+      text-align: center;
+      letter-spacing: 0.06em;
+    }
+
+    .back-btn {
+      position: fixed;
+      right: 24px;
+      bottom: 20px;
+      background: #ff0000;
+      color: #fff;
+      border: 4px solid #000;
+      font-family: inherit;
+      font-size: 1rem;
+      letter-spacing: 0.08em;
+      padding: 12px 22px;
+      cursor: pointer;
+      z-index: 22;
+    }
+
+    .back-btn:hover {
+      background: #cc0000;
+    }
+
+    #delete-modal, #create-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.82);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 40;
+    }
+
+    #delete-modal.open, #create-modal.open {
+      display: flex;
+    }
+
+    .delete-box {
+      width: min(560px, 94vw);
+      background: #140014;
+      color: #fff;
+      border: 4px solid #ff0000;
+      box-shadow: 0 0 0 4px #000;
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      text-align: center;
+    }
+
+    .create-box {
+      width: min(520px, 94vw);
+      background: #140014;
+      color: #fff;
+      border: 4px solid #ff00ff;
+      box-shadow: 0 0 0 4px #000;
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      text-align: center;
+    }
+
+    .delete-message, .create-prompt {
+      font-size: 1.25rem;
+      line-height: 1.65;
+    }
+
+    .delete-actions {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .modal-btn {
+      font-family: inherit;
+      font-size: 0.9rem;
+      padding: 12px 20px;
+      border: 3px solid #000;
+      cursor: pointer;
+    }
+
+    .modal-btn.confirm {
+      background: #ff0000;
+      color: #fff;
+    }
+
+    .modal-btn.cancel {
+      background: #fff;
+      color: #000;
+    }
+
+    #create-name-input {
+      width: 100%;
+      padding: 12px 14px;
+      font-family: inherit;
+      font-size: 1.05rem;
+      background: #090009;
+      color: #fff;
+      border: 3px solid #ff80ff;
+      outline: none;
+    }
+
+    .create-error {
+      min-height: 20px;
+      font-size: 0.85rem;
+      color: #ff6b8b;
+    }
+
+    #blackout {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 1.2s ease;
+      z-index: 30;
+    }
+
+    #blackout.active {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="disclaimer" role="button" tabindex="0">
+    <div class="disclaimer-body">
+      DISCLAIMER: OST are remixed from other games that WE do not own. All OST belong to their respectful owners. We do not get paid from making these types of projects in anyway! And this game is not mean't to be sold in anyway or apart as a bundle. If you bought this from someone, you have been scammed and you gotta get your money back.
+    </div>
+    <div class="disclaimer-note">Click anywhere to continue</div>
+  </div>
+
+  <main id="menu">
+    <img id="logo" src="../SPRITES/OmicronSilverLogo.png" alt="Omicron Silver Logo" />
+    <div class="menu-options">
+      <button id="continue-btn" type="button">Continue</button>
+    </div>
+    <div id="version">v0.1.7</div>
+  </main>
+
+  <section id="file-saver" aria-label="Save Files">
+    <h1 class="file-heading">Select Save Slot</h1>
+    <div class="file-grid" id="file-grid"></div>
+    <button id="file-back-btn" class="back-btn" type="button">Back</button>
+  </section>
+
+  <section id="stage-select" aria-label="Stage Select">
+    <h1 class="stage-heading">Spawn what Universe?</h1>
+    <div class="stage-grid" id="stage-grid"></div>
+    <button id="stage-back-btn" class="back-btn" type="button">Back</button>
+  </section>
+
+  <div id="create-modal" role="dialog" aria-modal="true" aria-labelledby="create-prompt">
+    <div class="create-box">
+      <div id="create-prompt" class="create-prompt">Choose Name</div>
+      <div id="name-step" class="name-step">
+        <input id="create-name-input" type="text" maxlength="16" placeholder="Type your name..." />
+        <div id="create-error" class="create-error" aria-live="polite"></div>
+        <div class="delete-actions">
+          <button id="create-confirm-btn" class="modal-btn cancel" type="button">Confirm</button>
+          <button id="create-cancel-btn" class="modal-btn confirm" type="button">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-message">
+    <div class="delete-box">
+      <div id="delete-message" class="delete-message"></div>
+      <div class="delete-actions">
+        <button id="delete-confirm-btn" class="modal-btn confirm" type="button">Yes, Delete</button>
+        <button id="delete-cancel-btn" class="modal-btn cancel" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="blackout"></div>
+
+  <audio id="menu-audio" src="../MUSIC/Menu.mp3" preload="auto" loop></audio>
+  <audio id="game-start-sfx" src="../SFX/Game%20start.wav" preload="auto"></audio>
+
+  <script>
+    const MENU_DELAY_MS = 3000;
+    const SAVE_KEY = "omicron17_save_slots_v1";
+    const ACTIVE_SLOT_KEY = "omicron17_active_slot";
+    const SLOT_COUNT = 4;
+    const DEFAULT_PAGE = "./Epsilion131.html";
+
+    const DELETE_PROMPTS = [
+      "Are you sure you want to delete this?",
+      "Are you really sure?",
+      "I mean, all your stuff will be deleted.",
+      "ARE YOU REALLY REALLY REALLY SURE???",
+      "One more chance. Are you really sure?"
+    ];
+
+    const STAGES = [
+      { name: "Universe Epsilion-131", sprite: "../SPRITES/UniverseEpsilion-131.png", stars: 1, unlocked: true, page: "./Epsilion131.html" },
+      { name: "Universe Upsilion-868-", sprite: "../SPRITES/UniverseUpsilion-868.png", stars: 2, unlocked: false, page: null },
+      { name: "Stage 3", sprite: "../SPRITES/omicron17logo.png", stars: 3, unlocked: false, page: null },
+      { name: "Stage 4", sprite: "../SPRITES/omicron17logo.png", stars: 5, unlocked: false, page: null }
+    ];
+
+    const disclaimer = document.getElementById("disclaimer");
+    const menu = document.getElementById("menu");
+    const continueBtn = document.getElementById("continue-btn");
+    const fileSaver = document.getElementById("file-saver");
+    const fileGrid = document.getElementById("file-grid");
+    const fileBackBtn = document.getElementById("file-back-btn");
+    const stageSelect = document.getElementById("stage-select");
+    const stageGrid = document.getElementById("stage-grid");
+    const stageBackBtn = document.getElementById("stage-back-btn");
+
+    const createModal = document.getElementById("create-modal");
+    const createNameInput = document.getElementById("create-name-input");
+    const createError = document.getElementById("create-error");
+    const createConfirmBtn = document.getElementById("create-confirm-btn");
+    const createCancelBtn = document.getElementById("create-cancel-btn");
+
+    const deleteModal = document.getElementById("delete-modal");
+    const deleteMessage = document.getElementById("delete-message");
+    const deleteConfirmBtn = document.getElementById("delete-confirm-btn");
+    const deleteCancelBtn = document.getElementById("delete-cancel-btn");
+    const blackout = document.getElementById("blackout");
+    const audio = document.getElementById("menu-audio");
+    const gameStartSfx = document.getElementById("game-start-sfx");
+
+    let started = false;
+    let menuTimer = null;
+    let launching = false;
+    let activeSlotIndex = null;
+    let pendingCreateSlotIndex = null;
+    let pendingDeleteSlotIndex = null;
+    let deletePromptIndex = 0;
+
+    function normalizeSlotId(slot) {
+      return slot === null || slot === undefined || slot === "" ? "free" : String(slot);
+    }
+
+    function loadSaves() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.from({ length: SLOT_COUNT }, (_, i) => parsed[i] || null);
+      } catch (e) {
+        return Array.from({ length: SLOT_COUNT }, () => null);
+      }
+    }
+
+    function saveSlots(slots) {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(slots));
+      } catch (e) {}
+    }
+
+    function getLastPageForSlot(slotIndex, slotObj) {
+      const id = normalizeSlotId(slotIndex);
+      const fromKey = localStorage.getItem(`omicron17_last_page_${id}`);
+      if (fromKey) return fromKey;
+      try {
+        const rawSnap = localStorage.getItem(`omicron17_full_state_${id}`);
+        if (rawSnap) {
+          const snap = JSON.parse(rawSnap);
+          if (snap && typeof snap.lastPage === "string" && snap.lastPage) return snap.lastPage;
+        }
+      } catch (_) {}
+      if (slotObj && typeof slotObj.lastPage === "string" && slotObj.lastPage) return slotObj.lastPage;
+      return DEFAULT_PAGE;
+    }
+
+    function clearSlotKeys(slotIndex) {
+      const id = normalizeSlotId(slotIndex);
+      const suffix = `_${id}`;
+      const toRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.endsWith(suffix)) toRemove.push(k);
+      }
+      toRemove.forEach((k) => localStorage.removeItem(k));
+      localStorage.setItem("omicron17_deleted_slot_event", JSON.stringify({ slot: id, ts: Date.now() }));
+    }
+
+    function formatStars(count) {
+      const safeCount = Math.max(0, Math.floor(count));
+      return "★".repeat(safeCount) || "☆";
+    }
+
+    function openCreateFlow(slotIndex) {
+      pendingCreateSlotIndex = slotIndex;
+      createNameInput.value = "";
+      createError.textContent = "";
+      createModal.classList.add("open");
+      createNameInput.focus();
+    }
+
+    function closeCreateFlow() {
+      pendingCreateSlotIndex = null;
+      createError.textContent = "";
+      createModal.classList.remove("open");
+    }
+
+    createCancelBtn.addEventListener("click", closeCreateFlow);
+
+    function finishCreateFile() {
+      if (pendingCreateSlotIndex === null) return;
+      const chosenName = (createNameInput.value || "").trim();
+      if (!chosenName) {
+        createError.textContent = "Please enter a name to create a save slot.";
+        createNameInput.focus();
+        return;
+      }
+
+      const index = pendingCreateSlotIndex;
+      const slots = loadSaves();
+
+      slots[index] = {
+        name: chosenName,
+        sprite: "Player Idle",
+        universe: "New File",
+        lastPage: DEFAULT_PAGE,
+        savedAt: new Date().toLocaleString()
+      };
+      saveSlots(slots);
+
+      const id = String(index);
+      localStorage.setItem(`omicron17_sprite_${id}`, "Player Idle");
+      localStorage.setItem(`omicron17_name_${id}`, chosenName);
+      localStorage.setItem(`omicron17_last_page_${id}`, DEFAULT_PAGE);
+      localStorage.setItem(`omicron17_currency_${id}`, "0");
+      localStorage.setItem(`omicron17_kills_${id}`, "0");
+      localStorage.setItem(`omicron17_cls_defeated_${id}`, "0");
+      localStorage.setItem(ACTIVE_SLOT_KEY, id);
+
+      activeSlotIndex = index;
+      closeCreateFlow();
+      renderFileSlots();
+      openStageSelect();
+    }
+
+    createNameInput.addEventListener("input", () => {
+      if (createNameInput.value.trim()) createError.textContent = "";
+    });
+    createConfirmBtn.addEventListener("click", finishCreateFile);
+    createNameInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") finishCreateFile();
+    });
+
+    function updateDeleteModal() {
+      deleteMessage.textContent = DELETE_PROMPTS[deletePromptIndex];
+    }
+
+    function openDeleteFlow(slotIndex) {
+      pendingDeleteSlotIndex = slotIndex;
+      deletePromptIndex = 0;
+      updateDeleteModal();
+      deleteModal.classList.add("open");
+    }
+
+    function closeDeleteFlow() {
+      pendingDeleteSlotIndex = null;
+      deletePromptIndex = 0;
+      deleteModal.classList.remove("open");
+    }
+
+    deleteConfirmBtn.addEventListener("click", () => {
+      if (pendingDeleteSlotIndex === null) return;
+      if (deletePromptIndex + 1 < DELETE_PROMPTS.length) {
+        deletePromptIndex += 1;
+        updateDeleteModal();
+        return;
+      }
+
+      const updated = loadSaves();
+      updated[pendingDeleteSlotIndex] = null;
+      clearSlotKeys(pendingDeleteSlotIndex);
+      if (activeSlotIndex === pendingDeleteSlotIndex) {
+        activeSlotIndex = null;
+        try { localStorage.removeItem(ACTIVE_SLOT_KEY); } catch (e) {}
+      }
+      saveSlots(updated);
+      closeDeleteFlow();
+      renderFileSlots();
+    });
+
+    deleteCancelBtn.addEventListener("click", closeDeleteFlow);
+
+    function renderFileSlots() {
+      const slots = loadSaves();
+      fileGrid.innerHTML = "";
+
+      slots.forEach((slot, index) => {
+        const card = document.createElement("div");
+        card.className = "file-slot";
+
+        const top = document.createElement("div");
+        top.className = "file-slot-top";
+
+        const title = document.createElement("div");
+        title.className = "file-title";
+        title.textContent = slot ? (slot.name || `SAVE SLOT ${index + 1}`) : `SAVE SLOT ${index + 1}`;
+
+        top.appendChild(title);
+
+        const actions = document.createElement("div");
+        actions.className = "file-actions";
+
+        const primaryBtn = document.createElement("button");
+        primaryBtn.type = "button";
+        primaryBtn.className = "file-btn";
+        primaryBtn.textContent = slot ? "Resume Last File" : "Create File";
+        primaryBtn.addEventListener("click", () => {
+          if (!slot) {
+            openCreateFlow(index);
+          } else {
+            resumeSlotDirectly(index, slot);
+          }
+        });
+
+        actions.appendChild(primaryBtn);
+
+        if (slot) {
+          const stagesBtn = document.createElement("button");
+          stagesBtn.type = "button";
+          stagesBtn.className = "file-btn";
+          stagesBtn.textContent = "Stage Select";
+          stagesBtn.addEventListener("click", () => selectSlot(index));
+          actions.appendChild(stagesBtn);
+
+          const deleteBtn = document.createElement("button");
+          deleteBtn.type = "button";
+          deleteBtn.className = "file-btn danger";
+          deleteBtn.textContent = "Delete";
+          deleteBtn.addEventListener("click", () => openDeleteFlow(index));
+          actions.appendChild(deleteBtn);
+        }
+
+        card.appendChild(top);
+        card.appendChild(actions);
+        fileGrid.appendChild(card);
+      });
+    }
+
+    function openStageSelect() {
+      fileSaver.classList.remove("visible");
+      fileSaver.classList.add("hidden");
+      stageSelect.classList.remove("fade-out");
+      stageSelect.classList.add("visible");
+    }
+
+    function selectSlot(index) {
+      const slots = loadSaves();
+      const existing = slots[index];
+      activeSlotIndex = index;
+      try {
+        localStorage.setItem(ACTIVE_SLOT_KEY, String(index));
+        localStorage.setItem(`omicron17_sprite_${index}`, "Player Idle");
+        if (existing?.name) localStorage.setItem(`omicron17_name_${index}`, existing.name);
+      } catch (e) {}
+      openStageSelect();
+    }
+
+    async function resumeSlotDirectly(index, slotObj) {
+      if (launching) return;
+      launching = true;
+      activeSlotIndex = index;
+      const targetPage = getLastPageForSlot(index, slotObj);
+      try {
+        localStorage.setItem(ACTIVE_SLOT_KEY, String(index));
+        localStorage.setItem(`omicron17_sprite_${index}`, "Player Idle");
+        localStorage.setItem(`omicron17_last_page_${index}`, targetPage);
+        if (slotObj?.name) localStorage.setItem(`omicron17_name_${index}`, slotObj.name);
+      } catch (e) {}
+
+      audio.pause();
+      audio.currentTime = 0;
+      fileSaver.classList.add("hidden");
+      menu.classList.add("hidden");
+      blackout.classList.add("active");
+
+      const fadeDone = new Promise(resolve => setTimeout(resolve, 900));
+      const sfxDone = new Promise(resolve => {
+        const safetyTimer = setTimeout(resolve, 2500);
+        const finish = () => { clearTimeout(safetyTimer); resolve(); };
+        gameStartSfx.addEventListener("ended", finish, { once: true });
+        gameStartSfx.addEventListener("error", finish, { once: true });
+        gameStartSfx.currentTime = 0;
+        gameStartSfx.play().catch(finish);
+      });
+
+      await Promise.all([fadeDone, sfxDone]);
+      window.location.href = targetPage;
+    }
+
+    function buildStageButtons() {
+      stageGrid.innerHTML = "";
+      STAGES.forEach((stage, index) => {
+        const item = document.createElement("div");
+        item.className = "stage-item";
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "stage-btn";
+        btn.disabled = !stage.unlocked;
+
+        const img = document.createElement("img");
+        img.src = stage.sprite;
+        img.alt = stage.name;
+        btn.appendChild(img);
+
+        const label = document.createElement("div");
+        label.className = "stage-label";
+        label.textContent = stage.name;
+
+        const difficulty = document.createElement("div");
+        difficulty.className = "stage-difficulty";
+        difficulty.textContent = `Difficulties: ${formatStars(stage.stars)}`;
+
+        if (stage.unlocked) btn.addEventListener("click", () => launchStage(index));
+
+        item.appendChild(btn);
+        item.appendChild(label);
+        item.appendChild(difficulty);
+        stageGrid.appendChild(item);
+      });
+    }
+
+    async function launchStage(index) {
+      if (launching) return;
+      launching = true;
+      const stage = STAGES[index];
+
+      if (activeSlotIndex !== null) {
+        const slots = loadSaves();
+        const prev = slots[activeSlotIndex] || {};
+        slots[activeSlotIndex] = {
+          name: prev.name || localStorage.getItem(`omicron17_name_${activeSlotIndex}`) || "RANDY",
+          sprite: "Player Idle",
+          universe: stage.name,
+          lastPage: stage.page || DEFAULT_PAGE,
+          savedAt: new Date().toLocaleString()
+        };
+        saveSlots(slots);
+        try {
+          localStorage.setItem(ACTIVE_SLOT_KEY, String(activeSlotIndex));
+          localStorage.setItem(`omicron17_sprite_${activeSlotIndex}`, "Player Idle");
+          localStorage.setItem(`omicron17_last_page_${activeSlotIndex}`, stage.page || DEFAULT_PAGE);
+        } catch (e) {}
+      }
+
+      audio.pause();
+      audio.currentTime = 0;
+
+      stageSelect.classList.remove("visible");
+      stageSelect.classList.add("fade-out");
+      menu.classList.add("hidden");
+      fileSaver.classList.add("hidden");
+      blackout.classList.add("active");
+
+      const fadeDone = new Promise(resolve => setTimeout(resolve, 1300));
+      const sfxDone = new Promise(resolve => {
+        const safetyTimer = setTimeout(resolve, 4000);
+        const finish = () => { clearTimeout(safetyTimer); resolve(); };
+        gameStartSfx.addEventListener("ended", finish, { once: true });
+        gameStartSfx.addEventListener("error", finish, { once: true });
+        gameStartSfx.currentTime = 0;
+        gameStartSfx.play().catch(finish);
+      });
+
+      await Promise.all([fadeDone, sfxDone]);
+      if (stage.page) window.location.href = stage.page;
+    }
+
+    function startMenuSequence() {
+      if (started) return;
+      started = true;
+      disclaimer.classList.add("fade-out");
+      clearTimeout(menuTimer);
+      menuTimer = setTimeout(async () => {
+        disclaimer.remove();
+        menu.classList.add("visible");
+        audio.loop = true;
+        audio.volume = 1;
+        audio.currentTime = 0;
+        try { await audio.play(); } catch (e) {}
+      }, MENU_DELAY_MS);
+    }
+
+    renderFileSlots();
+    buildStageButtons();
+
+    disclaimer.addEventListener("click", startMenuSequence);
+    disclaimer.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        startMenuSequence();
+      }
+    });
+
+    continueBtn.addEventListener("click", () => {
+      menu.classList.remove("visible");
+      menu.classList.add("hidden");
+      renderFileSlots();
+      fileSaver.classList.remove("hidden");
+      fileSaver.classList.add("visible");
+    });
+
+    fileBackBtn.addEventListener("click", () => {
+      fileSaver.classList.remove("visible");
+      fileSaver.classList.add("hidden");
+      menu.classList.remove("hidden");
+      menu.classList.add("visible");
+    });
+
+    stageBackBtn.addEventListener("click", () => {
+      stageSelect.classList.remove("visible");
+      stageSelect.classList.add("fade-out");
+      renderFileSlots();
+      fileSaver.classList.remove("hidden");
+      fileSaver.classList.add("visible");
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Credits</title>
+  <style>
+    @font-face {
+      font-family: "VCR OSD Mono";
+      src: url("../TEXTFONTS/VCR_OSD_MONO_1.001.ttf") format("truetype");
+      font-weight: normal;
+      font-style: normal;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000;
+      color: #fff;
+      font-family: "VCR OSD Mono", monospace;
+      overflow: hidden;
+      touch-action: manipulation;
+      -ms-touch-action: manipulation;
+    }
+
+    body.menu-ready {
+      cursor: pointer;
+    }
+
+    .stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+    }
+
+    #credit-box {
+      opacity: 0;
+      transition: opacity 0.25s steps(4, end);
+      max-width: 900px;
+    }
+
+    #credit-box.visible {
+      opacity: 1;
+    }
+
+    #credit-role {
+      font-size: 1.2rem;
+      margin-bottom: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+    }
+
+    .name {
+      font-size: 2.2rem;
+      line-height: 1.5;
+    }
+
+    .note-text {
+      font-size: 1.2rem;
+      line-height: 1.7;
+    }
+
+    .menu-prompt {
+      font-size: 1.4rem;
+      letter-spacing: 0.08em;
+    }
+
+    #start-btn {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      color: #fff;
+      border: 0;
+      font-family: inherit;
+      font-size: 1.4rem;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <button id="start-btn" type="button">Play Credits</button>
+
+  <main class="stage">
+    <div id="credit-box">
+      <div id="credit-role"></div>
+      <div id="credit-names"></div>
+    </div>
+  </main>
+
+  <audio id="credits-audio" src="../MUSIC/The CLS-X5 Battle.mp3" preload="auto" loop></audio>
+
+  <script>
+    window.addEventListener("wheel", (e) => {
+      if (e.ctrlKey || e.metaKey) e.preventDefault();
+    }, { passive: false });
+
+    window.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && ["+", "-", "=", "0", "_"].includes(e.key)) {
+        e.preventDefault();
+      }
+    });
+
+    ["gesturestart", "gesturechange", "gestureend"].forEach((evt) => {
+      document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+    });
+
+    const CREDITS = [
+      { role: "Director", names: ["Randy Ramos"] },
+      { role: "Level Design", names: ["Randy Ramos"] },
+      { role: "World Design", names: ["Jonas Field"] },
+      { role: "Interface Design", names: ["Randy Ramos"] },
+      { role: "Music", names: ["Randy Ramos"] },
+      { role: "Artist", names: ["Randy Ramos"] },
+      { role: "Tilesets", names: ["Randy Ramos"] },
+      { role: "Illustration", names: ["Randy Ramos"] },
+      { role: "Animation Scenes", names: ["Randy Ramos"] },
+      { role: "Animation", names: ["Randy Ramos"] },
+      { role: "SFX", names: ["Randy Ramos"] },
+      { role: "Voicers", names: ["Randy Ramos", "Jonas Field", "Sebastian Guerrero", "Joshua Guerrero", "Omar"] },
+    ];
+
+    const INITIAL_DELAY_MS = 800;
+    const CREDIT_DURATION_MS = 1400;
+    const AFTER_SPECIAL_THANKS_DELAY_MS = 1200;
+    const AND_DURATION_MS = 1200;
+    const THANK_YOU_DURATION_MS = 1800;
+    const NOTE_DURATION_MS = 5500;
+    const FADE_MS = 250;
+
+    const NOTE_TEXT = "But... this whole story is not over...";
+    const MENU_PROMPT_TEXT = "Click anywhere to menu";
+
+    const startBtn = document.getElementById("start-btn");
+    const audio = document.getElementById("credits-audio");
+    const box = document.getElementById("credit-box");
+    const roleEl = document.getElementById("credit-role");
+    const namesEl = document.getElementById("credit-names");
+
+    let timers = [];
+    let canGoToMenu = false;
+
+    function renderCard(role, lines, className = "name") {
+      roleEl.textContent = role || "";
+      namesEl.innerHTML = lines
+        .map(line => `<div class="${className}">${line}</div>`)
+        .join("");
+
+      requestAnimationFrame(() => box.classList.add("visible"));
+    }
+
+    function showCredit(index) {
+      const item = CREDITS[index];
+      renderCard(item.role, item.names, "name");
+
+      const isLastCredit = index + 1 >= CREDITS.length;
+      const nextGap = isLastCredit ? AFTER_SPECIAL_THANKS_DELAY_MS : CREDIT_DURATION_MS;
+
+      timers.push(setTimeout(() => {
+        box.classList.remove("visible");
+      }, Math.max(0, nextGap - FADE_MS)));
+
+      timers.push(setTimeout(() => {
+        if (!isLastCredit) {
+          showCredit(index + 1);
+        } else {
+          showAnd();
+        }
+      }, nextGap));
+    }
+
+    function showAnd() {
+      renderCard("", ["And...."], "name");
+
+      timers.push(setTimeout(() => {
+        box.classList.remove("visible");
+      }, AND_DURATION_MS - FADE_MS));
+
+      timers.push(setTimeout(() => {
+        showThankYou();
+      }, AND_DURATION_MS));
+    }
+
+    function showThankYou() {
+      renderCard("", ["Thank YOU for playing!"], "name");
+
+      timers.push(setTimeout(() => {
+        box.classList.remove("visible");
+      }, THANK_YOU_DURATION_MS - FADE_MS));
+
+      timers.push(setTimeout(() => {
+        showNote();
+      }, THANK_YOU_DURATION_MS));
+    }
+
+    function showNote() {
+      renderCard("", [NOTE_TEXT], "note-text");
+
+      timers.push(setTimeout(() => {
+        box.classList.remove("visible");
+      }, NOTE_DURATION_MS - FADE_MS));
+
+      timers.push(setTimeout(() => {
+        showMenuPrompt();
+      }, NOTE_DURATION_MS));
+    }
+
+    function showMenuPrompt() {
+      canGoToMenu = true;
+      document.body.classList.add("menu-ready");
+      renderCard("", [MENU_PROMPT_TEXT], "menu-prompt");
+    }
+
+    document.addEventListener("click", (e) => {
+      if (!canGoToMenu || e.target === startBtn) return;
+      window.location.href = "Menu.html";
+    });
+
+    startBtn.addEventListener("click", async () => {
+      timers.forEach(clearTimeout);
+      timers = [];
+      canGoToMenu = false;
+      document.body.classList.remove("menu-ready");
+      startBtn.remove();
+
+      audio.loop = true;
+      audio.currentTime = 0;
+      try {
+        await audio.play();
+      } catch (e) {}
+
+      timers.push(setTimeout(() => showCredit(0), INITIAL_DELAY_MS));
+    });
+  </script>
+</body>
+</html>

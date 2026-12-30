@@ -1,0 +1,1178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Player Sandbox</title>
+  <style>
+    @font-face {
+      font-family: "VCR OSD Mono";
+      src:
+        url("../TEXTFONTS/VCR_OSD_MONO_1.001.ttf") format("truetype"),
+        url("../TEXTFONTS/VCR_OSD_MONO_1.001.TTF") format("truetype"),
+        url("../TEXTFONTS/VCR_OSD_MONO_1.001.otf") format("opentype");
+      font-weight: normal;
+      font-style: normal;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #ffffff;
+      color: #000000;
+      font-family: "VCR OSD Mono", monospace;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      background: #ffffff;
+      image-rendering: pixelated;
+    }
+
+    #retro-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        repeating-linear-gradient(
+          0deg,
+          rgba(0, 0, 0, 0.06) 0px,
+          rgba(0, 0, 0, 0.06) 1px,
+          transparent 1px,
+          transparent 3px
+        );
+      z-index: 5;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="retro-overlay"></div>
+
+  <script>
+    const canvas = document.getElementById("game-canvas");
+    const ctx = canvas.getContext("2d");
+
+    const PIXEL_SCALE = 3;
+    const pixelCanvas = document.createElement("canvas");
+    const pctx = pixelCanvas.getContext("2d");
+
+    const spriteCanvas = document.createElement("canvas");
+    const sctx = spriteCanvas.getContext("2d");
+
+    let lastTime = performance.now();
+
+    function loadWithCandidates(imgEl, candidates, onLoaded) {
+      let idx = 0;
+      function next() {
+        if (idx >= candidates.length) return;
+        imgEl.src = candidates[idx++];
+      }
+      imgEl.onload = () => onLoaded && onLoaded();
+      imgEl.onerror = next;
+      next();
+    }
+
+    const SPRITE_DEFAULT_DIR = 1;
+    const CLS_DEFAULT_DIR = 1;
+
+    const playerSprite = new Image();
+    let spriteLoaded = false;
+    loadWithCandidates(playerSprite, [
+      "../SPRITES/Player%20Idle.png",
+      "../SPRITES/Player Idle.png",
+      "../SPRITES/Randy%20Idle.png"
+    ], () => { spriteLoaded = true; });
+
+    const playerLowSprite = new Image();
+    let lowSpriteLoaded = false;
+    loadWithCandidates(playerLowSprite, [
+      "../SPRITES/Player%20Low.png",
+      "../SPRITES/Player Low.png",
+      "../SPRITES/PlayerLow.png"
+    ], () => { lowSpriteLoaded = true; });
+
+    const playerSlideSprite = new Image();
+    let slideSpriteLoaded = false;
+    loadWithCandidates(playerSlideSprite, [
+      "../SPRITES/Player%20Slide.png",
+      "../SPRITES/Player Slide.png",
+      "../SPRITES/PlayerSlide.png"
+    ], () => { slideSpriteLoaded = true; });
+
+    const playerPunchSprite = new Image();
+    let punchSpriteLoaded = false;
+    loadWithCandidates(playerPunchSprite, [
+      "../SPRITES/Player%20Punch.png",
+      "../SPRITES/Player Punch.png",
+      "../SPRITES/PlayerPunch.png",
+      "../SPRITES/player%20punch.png"
+    ], () => { punchSpriteLoaded = true; });
+
+    // CLS-X5 sprite extracted from Epsilion131.html
+    const clsSprite = new Image();
+    let clsLoaded = false;
+    loadWithCandidates(clsSprite, [
+      "../SPRITES/CLS-X5.png",
+      "../SPRITES/CLS_X5.png",
+      "../SPRITES/cls-x5.png",
+      "../SPRITES/CLSX5.png"
+    ], () => { clsLoaded = true; });
+
+    // Arcritari sprite from ../SPRITES/
+    const ARCRITARI_WORLD_X = 180;
+    const ARCRITARI_HEIGHT = Math.round(140 / PIXEL_SCALE);
+    const ARCRITARI_PROXIMITY_DIST = 150;
+    const arcritariSprite = new Image();
+    let arcritariLoaded = false;
+    loadWithCandidates(arcritariSprite, [
+      "../SPRITES/arcritari.png",
+      "../SPRITES/Arcritari.png",
+      "../SPRITES/arcritari.PNG",
+      "../SPRITES/Arcritari.PNG",
+      "../SPRITES/arcritari.jpg",
+      "../SPRITES/arcritari.webp"
+    ], () => { arcritariLoaded = true; });
+
+    // Muteki Arcritari music from ../MUSIC/
+    const mutekiCandidates = [
+      "../MUSIC/Muteki%20Arcritari.mp3",
+      "../MUSIC/Muteki Arcritari.mp3",
+      "../MUSIC/Muteki_Arcritari.mp3",
+      "../MUSIC/muteki%20arcritari.mp3",
+      "../MUSIC/Muteki%20Arcritari.wav",
+      "../MUSIC/Muteki Arcritari.wav",
+      "../MUSIC/Muteki%20Arcritari.ogg",
+      "../MUSIC/Muteki Arcritari.ogg"
+    ];
+    const mutekiAudio = new Audio();
+    mutekiAudio.preload = "auto";
+    mutekiAudio.loop = false;
+
+    let W = window.innerWidth;
+    let H = window.innerHeight;
+    let PW = Math.max(160, Math.floor(W / PIXEL_SCALE));
+    let PH = Math.max(120, Math.floor(H / PIXEL_SCALE));
+    let FLOOR_Y = Math.round(PH * 0.76);
+
+    function resize() {
+      W = Math.max(1, window.innerWidth);
+      H = Math.max(1, window.innerHeight);
+      canvas.width = W;
+      canvas.height = H;
+      ctx.imageSmoothingEnabled = false;
+
+      PW = Math.max(160, Math.floor(W / PIXEL_SCALE));
+      PH = Math.max(120, Math.floor(H / PIXEL_SCALE));
+      pixelCanvas.width = PW;
+      pixelCanvas.height = PH;
+      pctx.imageSmoothingEnabled = false;
+
+      FLOOR_Y = Math.round(PH * 0.76);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    const keys = { left: false, right: false, jump: false, run: false, low: false };
+    const BASE_RUN_SPEED = 145;
+    const BASE_WALK_SPEED = 92;
+    const BASE_SLIDE_SPEED = BASE_RUN_SPEED * 2;
+    const SLIDE_DURATION = 1.0;
+    const SLIDE_COOLDOWN = 2.0;
+    const MUTEKI_MAX_PLAYS = 2;
+
+    const player = {
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      onGround: true,
+      walkCycle: 0,
+      height: Math.round(124 / PIXEL_SCALE),
+      slideTimer: 0,
+      slideCooldown: 0,
+      backflipTimer: 0,
+      backflipDir: 1,
+      backflipAngle: 0,
+      punchTimer: 0,
+      invincible: false,
+      mutekiActive: false,
+      rainbowHue: 0,
+      waveTimer: 0
+    };
+
+    // 100 CLS-X5s placed in front of the player
+    const CLS_COUNT = 100;
+    const CLS_HEIGHT = Math.round(138 / PIXEL_SCALE);
+    const clsList = [];
+    const atomParticles = [];
+
+    function spawnClsArmy() {
+      clsList.length = 0;
+      const startX = 250;
+      const spacing = 18;
+      for (let i = 0; i < CLS_COUNT; i++) {
+        clsList.push({
+          x: startX + i * spacing,
+          y: 0,
+          vx: 0,
+          vy: 0,
+          angle: 0,
+          vAngle: 0,
+          facing: -1,
+          height: CLS_HEIGHT,
+          state: "idle", // "idle" | "fling" | "atomized"
+          flingTimer: 0,
+          scale: 1,
+          alpha: 1,
+          bobPhase: i * 0.45
+        });
+      }
+    }
+    spawnClsArmy();
+
+    function atomizeCls(c) {
+      if (c.state === "atomized") return;
+      c.state = "atomized";
+      c.alpha = 0;
+
+      const cx = c.x;
+      const cy = FLOOR_Y - c.y - c.height * 0.5;
+
+      shockwaves.push({
+        x: cx,
+        y: cy,
+        r: 3,
+        maxR: 28,
+        life: 0.28,
+        maxLife: 0.28,
+        color: `hsl(${Math.round((player.rainbowHue + Math.random() * 90) % 360)}, 100%, 50%)`
+      });
+
+      const colors = ["#000000", "#d946ef", "#ff2a6d", "#f59e0b", "#0891b2", "#121218"];
+      for (let i = 0; i < 20; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 25 + Math.random() * 145;
+        atomParticles.push({
+          x: cx + (Math.random() - 0.5) * 12,
+          y: cy + (Math.random() - 0.5) * 20,
+          vx: Math.cos(a) * spd + c.vx * 0.25,
+          vy: Math.sin(a) * spd - 20,
+          size: 1 + Math.floor(Math.random() * 3),
+          life: 0.35 + Math.random() * 0.45,
+          maxLife: 0.8,
+          color: colors[Math.floor(Math.random() * colors.length)]
+        });
+      }
+    }
+
+    let camFocusX = player.x;
+    let camFocusY = PH * 0.5;
+    let cameraZoom = 1.0;
+    let targetCameraZoom = 1.0;
+    let screenShake = 0;
+    let flashAlpha = 0;
+
+    const dustParticles = [];
+    const sparkles = [];
+    const shockwaves = [];
+    const arcritariTrails = [];
+    const pointer = { x: -9999, y: -9999, active: false };
+    let mutekiFallbackTimer = null;
+    let mutekiPlaysRemaining = 0;
+    let sparkleSpawnCooldown = 0;
+
+    // Cinematic activation state
+    const arcAnim = {
+      phase: "idle", // "idle" | "float" | "circle" | "dash" | "done"
+      timer: 0,
+      x: ARCRITARI_WORLD_X,
+      y: 0,
+      scale: 1,
+      alpha: 1,
+      dashStartX: ARCRITARI_WORLD_X,
+      dashStartY: 0,
+      dashStartScale: 1
+    };
+
+    function getSpeedMultiplier() {
+      return player.mutekiActive ? 3 : 1;
+    }
+
+    function endMuteki() {
+      if (mutekiFallbackTimer) {
+        clearTimeout(mutekiFallbackTimer);
+        mutekiFallbackTimer = null;
+      }
+      mutekiPlaysRemaining = 0;
+      mutekiAudio.onended = null;
+      mutekiAudio.onerror = null;
+      mutekiAudio.onloadedmetadata = null;
+      mutekiAudio.pause();
+      player.mutekiActive = false;
+      player.invincible = false;
+      player.rainbowHue = 0;
+      arcAnim.phase = "idle";
+      arcAnim.timer = 0;
+      arcAnim.x = ARCRITARI_WORLD_X;
+      arcAnim.y = 0;
+      arcAnim.scale = 1;
+      arcAnim.alpha = 1;
+      arcritariTrails.length = 0;
+    }
+
+    function startMuteki() {
+      if (mutekiFallbackTimer) {
+        clearTimeout(mutekiFallbackTimer);
+        mutekiFallbackTimer = null;
+      }
+      player.mutekiActive = true;
+      player.invincible = true;
+      player.slideCooldown = 0;
+      mutekiPlaysRemaining = MUTEKI_MAX_PLAYS;
+
+      let candidateIdx = 0;
+      let resolvedSrc = null;
+      let started = false;
+
+      function cleanupListeners() {
+        mutekiAudio.onended = null;
+        mutekiAudio.onerror = null;
+        mutekiAudio.onloadedmetadata = null;
+      }
+
+      function armFallback(ms) {
+        if (mutekiFallbackTimer) clearTimeout(mutekiFallbackTimer);
+        mutekiFallbackTimer = setTimeout(() => {
+          handlePlayFinished();
+        }, ms);
+      }
+
+      function handlePlayFinished() {
+        if (mutekiFallbackTimer) {
+          clearTimeout(mutekiFallbackTimer);
+          mutekiFallbackTimer = null;
+        }
+        mutekiPlaysRemaining -= 1;
+        if (mutekiPlaysRemaining > 0 && resolvedSrc) {
+          playSrc(resolvedSrc);
+        } else {
+          endMuteki();
+        }
+      }
+
+      function playSrc(src) {
+        cleanupListeners();
+        mutekiAudio.loop = false;
+        mutekiAudio.src = src;
+        mutekiAudio.currentTime = 0;
+        mutekiAudio.volume = 0.9;
+
+        mutekiAudio.onloadedmetadata = () => {
+          if (Number.isFinite(mutekiAudio.duration) && mutekiAudio.duration > 0) {
+            armFallback(Math.ceil(mutekiAudio.duration * 1000) + 1200);
+          }
+        };
+        mutekiAudio.onended = () => {
+          handlePlayFinished();
+        };
+        mutekiAudio.onerror = () => {
+          if (!started) {
+            tryNextCandidate();
+          } else {
+            endMuteki();
+          }
+        };
+
+        armFallback(30000);
+        mutekiAudio.play().then(() => {
+          started = true;
+          resolvedSrc = src;
+        }).catch(() => {
+          if (!started) {
+            tryNextCandidate();
+          } else {
+            endMuteki();
+          }
+        });
+      }
+
+      function tryNextCandidate() {
+        if (candidateIdx >= mutekiCandidates.length) {
+          armFallback(15000);
+          return;
+        }
+        playSrc(mutekiCandidates[candidateIdx++]);
+      }
+
+      tryNextCandidate();
+    }
+
+    function startArcritariSequence() {
+      if (arcAnim.phase !== "idle" || player.mutekiActive) return;
+      arcAnim.phase = "float";
+      arcAnim.timer = 0;
+      arcAnim.x = ARCRITARI_WORLD_X;
+      arcAnim.y = 0;
+      arcAnim.scale = 1;
+      arcAnim.alpha = 1;
+      arcritariTrails.length = 0;
+
+      // Freeze player movement during the activation cutscene
+      keys.left = false;
+      keys.right = false;
+      keys.jump = false;
+      keys.run = false;
+      keys.low = false;
+      player.vx = 0;
+      player.slideTimer = 0;
+      player.facing = ARCRITARI_WORLD_X >= player.x ? 1 : -1;
+      canvas.style.cursor = "default";
+    }
+
+    function triggerArcritariImpact() {
+      arcAnim.phase = "done";
+      arcAnim.alpha = 0;
+      targetCameraZoom = 1.0;
+      screenShake = 6;
+      flashAlpha = 0.75;
+      player.waveTimer = 1.2;
+
+      const px = player.x;
+      const py = FLOOR_Y - player.y - player.height * 0.5;
+      shockwaves.push({ x: px, y: py, r: 4, maxR: 95, life: 0.5, maxLife: 0.5, color: "#000000" });
+      shockwaves.push({ x: px, y: py, r: 2, maxR: 65, life: 0.42, maxLife: 0.42, color: "#c84bff" });
+
+      for (let i = 0; i < 24; i++) {
+        const angle = (Math.PI * 2 * i) / 24 + Math.random() * 0.2;
+        const spd = 45 + Math.random() * 90;
+        sparkles.push({
+          x: px,
+          y: py,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd,
+          life: 0.5 + Math.random() * 0.45,
+          maxLife: 0.95,
+          size: 2 + Math.floor(Math.random() * 3),
+          hue: Math.floor(Math.random() * 360),
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+
+      startMuteki();
+    }
+
+    function getArcritariRect() {
+      const drawH = ARCRITARI_HEIGHT;
+      const aspect = (arcritariLoaded && arcritariSprite.naturalHeight > 0)
+        ? (arcritariSprite.naturalWidth / arcritariSprite.naturalHeight)
+        : 0.7;
+      const drawW = Math.max(8, Math.round(drawH * aspect));
+      return {
+        x: ARCRITARI_WORLD_X - drawW * 0.5,
+        y: FLOOR_Y - drawH,
+        w: drawW,
+        h: drawH
+      };
+    }
+
+    function isNearArcritari() {
+      return arcAnim.phase === "idle" && !player.mutekiActive && Math.abs(player.x - ARCRITARI_WORLD_X) <= ARCRITARI_PROXIMITY_DIST;
+    }
+
+    function screenToWorldPixel(clientX, clientY) {
+      const sx = (clientX / W) * PW;
+      const sy = (clientY / H) * PH;
+      return {
+        x: (sx - PW * 0.5) / cameraZoom + camFocusX,
+        y: (sy - PH * 0.5) / cameraZoom + camFocusY
+      };
+    }
+
+    function isPointerOverArcritari(clientX, clientY) {
+      if (!isNearArcritari()) return false;
+      const worldPt = screenToWorldPixel(clientX, clientY);
+      const rect = getArcritariRect();
+      const pad = 6;
+      return (
+        worldPt.x >= rect.x - pad &&
+        worldPt.x <= rect.x + rect.w + pad &&
+        worldPt.y >= rect.y - pad &&
+        worldPt.y <= rect.y + rect.h + pad
+      );
+    }
+
+    function updateArcritariCursor() {
+      if (!pointer.active || arcAnim.phase !== "idle" || player.mutekiActive) {
+        canvas.style.cursor = "default";
+        return;
+      }
+      canvas.style.cursor = isPointerOverArcritari(pointer.x, pointer.y) ? "pointer" : "default";
+    }
+
+    canvas.addEventListener("pointermove", (e) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      pointer.active = true;
+      updateArcritariCursor();
+    });
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      pointer.active = true;
+      updateArcritariCursor();
+      if (isPointerOverArcritari(e.clientX, e.clientY)) {
+        startArcritariSequence();
+      }
+    });
+
+    canvas.addEventListener("pointerleave", () => {
+      pointer.active = false;
+      canvas.style.cursor = "default";
+    });
+
+    function spawnDust(worldX, count = 4) {
+      for (let i = 0; i < count; i++) {
+        dustParticles.push({
+          x: worldX + (Math.random() - 0.5) * 9,
+          y: 1 + Math.random() * 2.5,
+          vx: (Math.random() - 0.5) * 24,
+          vy: 10 + Math.random() * 20,
+          life: 0.45 + Math.random() * 0.25,
+          maxLife: 0.7,
+          size: 1 + Math.floor(Math.random() * 2)
+        });
+      }
+    }
+
+    function spawnSparkle(cx, cy, radiusX, radiusY) {
+      const a = Math.random() * Math.PI * 2;
+      const dist = 0.35 + Math.random() * 0.85;
+      sparkles.push({
+        x: cx + Math.cos(a) * radiusX * dist,
+        y: cy + Math.sin(a) * radiusY * dist,
+        vx: (Math.random() - 0.5) * 18,
+        vy: -14 - Math.random() * 24,
+        life: 0.35 + Math.random() * 0.45,
+        maxLife: 0.8,
+        size: 2 + Math.floor(Math.random() * 3),
+        hue: Math.floor((player.rainbowHue + Math.random() * 140) % 360),
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function tryStartSlide() {
+      if (arcAnim.phase !== "idle" && arcAnim.phase !== "done") return false;
+      if (!player.invincible && (player.slideCooldown > 0 || player.slideTimer > 0)) return false;
+      const mult = getSpeedMultiplier();
+      const runSpeed = BASE_RUN_SPEED * mult;
+      const moveDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      const isRunning = keys.run && (moveDir !== 0 || Math.abs(player.vx) >= runSpeed * 0.7);
+      if (!isRunning) return false;
+      const slideDir = moveDir !== 0 ? moveDir : player.facing;
+      player.facing = slideDir;
+      player.slideTimer = SLIDE_DURATION;
+      player.slideCooldown = player.invincible ? 0 : SLIDE_COOLDOWN;
+      player.backflipTimer = 0;
+      player.vx = slideDir * BASE_SLIDE_SPEED * mult;
+      if (!player.onGround) player.vy = 0;
+      spawnDust(player.x - slideDir * 6, 6);
+      return true;
+    }
+
+    function tryJump() {
+      if (arcAnim.phase !== "idle" && arcAnim.phase !== "done") return;
+      if (player.onGround) {
+        player.vy = 210;
+        player.onGround = false;
+        spawnDust(player.x, 7);
+      }
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (arcAnim.phase !== "idle" && arcAnim.phase !== "done") return;
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
+      if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") {
+        if (!keys.low || player.invincible) tryStartSlide();
+        keys.low = true;
+      }
+      if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+        if (player.slideTimer <= 0 && !keys.low && !keys.jump) tryJump();
+        keys.jump = true;
+      }
+      if (e.key === "Shift") keys.run = true;
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
+      if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") keys.low = false;
+      if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") keys.jump = false;
+      if (e.key === "Shift") keys.run = false;
+    });
+
+    window.addEventListener("blur", () => {
+      keys.left = false;
+      keys.right = false;
+      keys.low = false;
+      keys.jump = false;
+      keys.run = false;
+    });
+
+    function drawDust() {
+      for (const p of dustParticles) {
+        pctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        pctx.fillStyle = player.mutekiActive ? `hsl(${Math.round(player.rainbowHue)}, 90%, 48%)` : "#777777";
+        pctx.fillRect(Math.round(p.x), Math.round(FLOOR_Y - p.y), p.size, p.size);
+      }
+      pctx.globalAlpha = 1;
+    }
+
+    function drawAtomParticles() {
+      for (const ap of atomParticles) {
+        const frac = Math.max(0, ap.life / ap.maxLife);
+        pctx.save();
+        pctx.globalAlpha = frac;
+        pctx.fillStyle = ap.color;
+        pctx.fillRect(Math.round(ap.x), Math.round(ap.y), ap.size, ap.size);
+        pctx.restore();
+      }
+    }
+
+    function drawSparkles(time) {
+      for (const s of sparkles) {
+        const lifeFrac = Math.max(0, s.life / s.maxLife);
+        const twinkle = 0.5 + 0.5 * Math.sin(time * 24 + s.phase);
+        const r = Math.max(1, Math.round(s.size * lifeFrac * (0.65 + twinkle * 0.55)));
+        const sx = Math.round(s.x);
+        const sy = Math.round(s.y);
+
+        pctx.save();
+        pctx.globalAlpha = lifeFrac;
+        pctx.fillStyle = twinkle > 0.72 ? "#111111" : `hsl(${s.hue}, 100%, 46%)`;
+        pctx.fillRect(sx - r, sy, r * 2 + 1, 1);
+        pctx.fillRect(sx, sy - r, 1, r * 2 + 1);
+        if (r >= 2) {
+          pctx.fillStyle = "#111111";
+          pctx.fillRect(sx, sy, 1, 1);
+        }
+        pctx.restore();
+      }
+    }
+
+    function drawShockwaves() {
+      for (const sw of shockwaves) {
+        const frac = Math.max(0, sw.life / sw.maxLife);
+        pctx.save();
+        pctx.globalAlpha = frac;
+        pctx.strokeStyle = sw.color;
+        pctx.lineWidth = 2;
+        pctx.beginPath();
+        pctx.arc(Math.round(sw.x), Math.round(sw.y), Math.round(sw.r), 0, Math.PI * 2);
+        pctx.stroke();
+        pctx.restore();
+      }
+    }
+
+    function drawClsArmy(time) {
+      const minVis = camFocusX - PW * 0.65;
+      const maxVis = camFocusX + PW * 0.65;
+
+      for (const c of clsList) {
+        if (c.state === "atomized" || c.alpha <= 0) continue;
+        if (c.x < minVis || c.x > maxVis) continue;
+
+        const screenX = Math.round(c.x);
+        const hover = c.state === "idle" ? Math.sin(time * 2.4 + c.bobPhase) * 1.4 : 0;
+        const screenY = Math.round(FLOOR_Y - c.y - hover);
+        const pivotY = c.state === "fling" ? screenY - Math.round(c.height * 0.5) : screenY;
+
+        pctx.save();
+        pctx.globalAlpha = Math.max(0, Math.min(1, c.alpha));
+        pctx.translate(screenX, pivotY);
+        if (c.state === "fling") {
+          pctx.rotate(c.angle);
+          pctx.scale(c.facing * CLS_DEFAULT_DIR * c.scale, c.scale);
+        } else {
+          pctx.scale(c.facing * CLS_DEFAULT_DIR, 1);
+        }
+
+        const drawY = c.state === "fling" ? -Math.round(c.height * 0.5) : -c.height;
+        if (clsLoaded && clsSprite.naturalWidth > 0) {
+          const aspect = clsSprite.naturalWidth / clsSprite.naturalHeight;
+          const drawH = c.height;
+          const drawW = Math.round(drawH * aspect);
+          pctx.drawImage(clsSprite, -Math.round(drawW / 2), drawY, drawW, drawH);
+        } else {
+          pctx.fillStyle = "#121218";
+          pctx.fillRect(-11, c.state === "fling" ? -22 : -44, 22, 44);
+          pctx.strokeStyle = "#3a3a4d";
+          pctx.strokeRect(-11, c.state === "fling" ? -22 : -44, 22, 44);
+        }
+        pctx.restore();
+      }
+    }
+
+    function drawArcritari(time) {
+      if (arcAnim.phase === "done" || player.mutekiActive) return;
+
+      const baseRect = getArcritariRect();
+      const baseW = baseRect.w;
+      const baseH = baseRect.h;
+
+      for (const tr of arcritariTrails) {
+        const tw = Math.max(4, Math.round(baseW * tr.scale));
+        const th = Math.max(4, Math.round(baseH * tr.scale));
+        pctx.save();
+        pctx.globalAlpha = tr.alpha * 0.45;
+        pctx.translate(Math.round(tr.x), Math.round(FLOOR_Y - tr.y));
+        if (arcritariLoaded && arcritariSprite.naturalWidth > 0) {
+          pctx.drawImage(arcritariSprite, -Math.round(tw / 2), -th, tw, th);
+        } else {
+          pctx.fillStyle = "#d97706";
+          pctx.fillRect(-Math.round(tw / 2), -th, tw, th);
+        }
+        pctx.restore();
+      }
+
+      const drawW = Math.max(6, Math.round(baseW * arcAnim.scale));
+      const drawH = Math.max(6, Math.round(baseH * arcAnim.scale));
+      const idleBob = arcAnim.phase === "idle" ? Math.sin(time * 2.2) * 1.2 : 0;
+      const screenX = Math.round(arcAnim.x);
+      const screenY = Math.round(FLOOR_Y - arcAnim.y - idleBob);
+
+      if (arcAnim.phase !== "idle") {
+        const glowR = Math.round(Math.max(drawW, drawH) * (0.65 + Math.sin(time * 18) * 0.12));
+        const cx = screenX;
+        const cy = screenY - Math.round(drawH * 0.5);
+        pctx.save();
+        const grad = pctx.createRadialGradient(cx, cy, 2, cx, cy, glowR);
+        grad.addColorStop(0, "rgba(255, 210, 80, 0.55)");
+        grad.addColorStop(0.5, "rgba(200, 75, 255, 0.3)");
+        grad.addColorStop(1, "rgba(200, 75, 255, 0)");
+        pctx.fillStyle = grad;
+        pctx.beginPath();
+        pctx.arc(cx, cy, glowR, 0, Math.PI * 2);
+        pctx.fill();
+        pctx.restore();
+      }
+
+      pctx.save();
+      pctx.globalAlpha = arcAnim.alpha;
+      pctx.translate(screenX, screenY);
+      if (arcritariLoaded && arcritariSprite.naturalWidth > 0) {
+        pctx.drawImage(arcritariSprite, -Math.round(drawW / 2), -drawH, drawW, drawH);
+      } else {
+        pctx.fillStyle = "#c84bff";
+        pctx.fillRect(-Math.round(drawW / 2), -drawH, drawW, drawH);
+        pctx.strokeStyle = "#000000";
+        pctx.strokeRect(-Math.round(drawW / 2), -drawH, drawW, drawH);
+      }
+      pctx.restore();
+
+      if (isNearArcritari()) {
+        pctx.save();
+        pctx.font = '10px "VCR OSD Mono", monospace';
+        pctx.textAlign = "center";
+        pctx.textBaseline = "bottom";
+        const labelY = Math.round(FLOOR_Y - drawH - 8 + idleBob);
+        pctx.fillStyle = "#ffffff";
+        pctx.fillText("Use it, you go invincible", screenX + 1.5, labelY + 1.5);
+        pctx.fillStyle = "#111111";
+        pctx.fillText("Use it, you go invincible", screenX, labelY);
+
+        pctx.font = '13px "VCR OSD Mono", monospace';
+        const titleY = labelY - 12;
+        pctx.fillStyle = "#000000";
+        pctx.fillText("Arcritari", screenX + 1.5, titleY + 1.5);
+        pctx.fillStyle = "#b45309";
+        pctx.fillText("Arcritari", screenX, titleY);
+        pctx.restore();
+      }
+    }
+
+    function drawPlayer(time) {
+      const screenX = player.x;
+      const screenY = FLOOR_Y - player.y;
+
+      const isPunching = player.punchTimer > 0;
+      const isBackflipping = !isPunching && player.backflipTimer > 0 && !player.onGround;
+      const isSliding = !isPunching && !isBackflipping && player.slideTimer > 0;
+      const isLow = !isPunching && !isBackflipping && !isSliding && keys.low && player.onGround;
+
+      let activeSprite = playerSprite;
+      let activeLoaded = spriteLoaded;
+      if (isPunching && punchSpriteLoaded && playerPunchSprite.naturalWidth > 0) {
+        activeSprite = playerPunchSprite;
+        activeLoaded = punchSpriteLoaded;
+      } else if (isBackflipping && lowSpriteLoaded && playerLowSprite.naturalWidth > 0) {
+        activeSprite = playerLowSprite;
+        activeLoaded = lowSpriteLoaded;
+      } else if (isSliding && slideSpriteLoaded && playerSlideSprite.naturalWidth > 0) {
+        activeSprite = playerSlideSprite;
+        activeLoaded = slideSpriteLoaded;
+      } else if (isLow && lowSpriteLoaded && playerLowSprite.naturalWidth > 0) {
+        activeSprite = playerLowSprite;
+        activeLoaded = lowSpriteLoaded;
+      }
+
+      const moving = !isPunching && !isBackflipping && !isSliding && !isLow && Math.abs(player.vx) > 5 && player.onGround;
+      const bobY = (isPunching || isBackflipping || isSliding || isLow) ? 0 : (moving ? Math.abs(Math.sin(player.walkCycle)) * 2.2 : Math.sin(time * 4) * 0.6);
+      const tilt = isBackflipping ? player.backflipAngle : (moving ? Math.sin(player.walkCycle) * 0.045 : 0);
+
+      const drawH = player.height;
+      const drawW = (activeLoaded && activeSprite.naturalWidth > 0)
+        ? Math.round(drawH * (activeSprite.naturalWidth / activeSprite.naturalHeight))
+        : 18;
+      const drawY = isBackflipping ? -Math.round(drawH * 0.5) : -drawH;
+
+      const waveAmp = player.waveTimer > 0 ? (player.waveTimer / 1.2) * 5.5 : 0;
+
+      pctx.save();
+      const pivotY = isBackflipping ? screenY - player.height * 0.5 : screenY;
+      pctx.translate(Math.round(screenX), Math.round(pivotY - bobY));
+      pctx.rotate(tilt);
+      pctx.scale(player.facing * SPRITE_DEFAULT_DIR, 1);
+
+      if (activeLoaded && activeSprite.naturalWidth > 0) {
+        if (player.mutekiActive || waveAmp > 0.1) {
+          spriteCanvas.width = Math.max(1, drawW);
+          spriteCanvas.height = Math.max(1, drawH);
+          sctx.clearRect(0, 0, spriteCanvas.width, spriteCanvas.height);
+          sctx.imageSmoothingEnabled = false;
+          if (player.mutekiActive) {
+            sctx.filter = `hue-rotate(${Math.round(player.rainbowHue)}deg) saturate(1.8) brightness(1.05)`;
+          }
+          sctx.drawImage(activeSprite, 0, 0, spriteCanvas.width, spriteCanvas.height);
+          sctx.filter = "none";
+
+          if (waveAmp > 0.1) {
+            for (let sy = 0; sy < drawH; sy++) {
+              const offsetX = Math.sin(sy * 0.28 - time * 26) * waveAmp;
+              pctx.drawImage(
+                spriteCanvas,
+                0, sy, drawW, 1,
+                Math.round(-drawW / 2 + offsetX), drawY + sy, drawW, 1
+              );
+            }
+          } else {
+            pctx.drawImage(spriteCanvas, -Math.round(drawW / 2), drawY, drawW, drawH);
+          }
+        } else {
+          pctx.drawImage(activeSprite, -Math.round(drawW / 2), drawY, drawW, drawH);
+        }
+      } else {
+        pctx.fillStyle = player.mutekiActive
+          ? `hsl(${Math.round(player.rainbowHue)}, 95%, 50%)`
+          : (isPunching ? "#ef4444" : "#7c3aed");
+        if (waveAmp > 0.1) {
+          for (let sy = 0; sy < drawH; sy++) {
+            const offsetX = Math.sin(sy * 0.28 - time * 26) * waveAmp;
+            pctx.fillRect(Math.round(-drawW / 2 + offsetX), drawY + sy, drawW, 1);
+          }
+        } else {
+          pctx.fillRect(-Math.round(drawW / 2), drawY, drawW, drawH);
+          pctx.strokeStyle = "#000000";
+          pctx.strokeRect(-Math.round(drawW / 2), drawY, drawW, drawH);
+        }
+      }
+      pctx.restore();
+    }
+
+    let dustCooldown = 0;
+
+    function updateArcritariSequence(dt) {
+      for (let i = arcritariTrails.length - 1; i >= 0; i--) {
+        arcritariTrails[i].alpha -= dt * 3.8;
+        if (arcritariTrails[i].alpha <= 0) arcritariTrails.splice(i, 1);
+      }
+
+      if (arcAnim.phase === "idle" || arcAnim.phase === "done") return;
+
+      arcAnim.timer += dt;
+
+      if (arcAnim.phase === "float") {
+        const p = Math.min(1, arcAnim.timer / 1.0);
+        const eased = 1 - Math.pow(1 - p, 3);
+        arcAnim.x = ARCRITARI_WORLD_X;
+        arcAnim.y = eased * 34;
+        arcAnim.scale = 1 + Math.sin(p * Math.PI) * 0.12;
+        if (Math.random() < 0.45) {
+          spawnSparkle(arcAnim.x, FLOOR_Y - arcAnim.y - ARCRITARI_HEIGHT * 0.5, 22, 26);
+        }
+        if (arcAnim.timer >= 1.0) {
+          arcAnim.phase = "circle";
+          arcAnim.timer = 0;
+        }
+      } else if (arcAnim.phase === "circle") {
+        const p = Math.min(1, arcAnim.timer / 1.0);
+        const angle = p * p * Math.PI * 3.5;
+        const radius = 10 + p * 28;
+        arcAnim.x = ARCRITARI_WORLD_X + Math.sin(angle) * radius;
+        arcAnim.y = 34 + Math.cos(angle) * (radius * 0.42) + p * 12;
+        arcAnim.scale = 1 + p * 0.72;
+
+        arcritariTrails.push({ x: arcAnim.x, y: arcAnim.y, scale: arcAnim.scale, alpha: 0.75 });
+        if (arcritariTrails.length > 10) arcritariTrails.shift();
+        if (Math.random() < 0.65) {
+          spawnSparkle(arcAnim.x, FLOOR_Y - arcAnim.y - ARCRITARI_HEIGHT * arcAnim.scale * 0.5, 26 * arcAnim.scale, 26 * arcAnim.scale);
+        }
+
+        if (arcAnim.timer >= 1.0) {
+          arcAnim.phase = "dash";
+          arcAnim.timer = 0;
+          arcAnim.dashStartX = arcAnim.x;
+          arcAnim.dashStartY = arcAnim.y;
+          arcAnim.dashStartScale = arcAnim.scale;
+        }
+      } else if (arcAnim.phase === "dash") {
+        const p = Math.min(1, arcAnim.timer / 0.24);
+        const eased = p * p * p;
+        const targetX = player.x;
+        const targetY = player.y + player.height * 0.1;
+        arcAnim.x = arcAnim.dashStartX + (targetX - arcAnim.dashStartX) * eased;
+        arcAnim.y = arcAnim.dashStartY + (targetY - arcAnim.dashStartY) * eased;
+        arcAnim.scale = arcAnim.dashStartScale * (1 - eased * 0.65);
+
+        arcritariTrails.push({ x: arcAnim.x, y: arcAnim.y, scale: arcAnim.scale, alpha: 0.9 });
+        if (arcritariTrails.length > 12) arcritariTrails.shift();
+
+        if (p >= 1) {
+          triggerArcritariImpact();
+        }
+      }
+    }
+
+    function updateClsArmy(dt) {
+      const pHalfW = 14;
+      const cHalfW = 14;
+      for (const c of clsList) {
+        if (c.state === "atomized") continue;
+
+        if (c.state === "idle") {
+          if (player.invincible) {
+            const dx = Math.abs(player.x - c.x);
+            const dy = Math.abs(player.y - c.y);
+            if (dx <= pHalfW + cHalfW && dy <= c.height) {
+              const dir = player.vx !== 0 ? Math.sign(player.vx) : (c.x >= player.x ? 1 : -1);
+              c.state = "fling";
+              c.flingTimer = 0;
+              c.vx = dir * (280 + Math.random() * 240);
+              c.vy = 180 + Math.random() * 210;
+              c.vAngle = dir * (16 + Math.random() * 14);
+              screenShake = Math.min(6, screenShake + 1.5);
+            }
+          }
+        } else if (c.state === "fling") {
+          c.flingTimer += dt;
+          c.x += c.vx * dt;
+          c.vy -= 420 * dt;
+          c.y += c.vy * dt;
+          c.angle += c.vAngle * dt;
+          c.scale = Math.max(0.25, 1 - c.flingTimer * 1.15);
+          c.alpha = Math.max(0, 1 - c.flingTimer * 1.25);
+
+          if (c.flingTimer >= 0.48 || c.y < -25) {
+            atomizeCls(c);
+          }
+        }
+      }
+    }
+
+    function update(dt) {
+      if (player.invincible) {
+        player.slideCooldown = 0;
+      } else if (player.slideCooldown > 0) {
+        player.slideCooldown = Math.max(0, player.slideCooldown - dt);
+      }
+      if (player.punchTimer > 0) player.punchTimer = Math.max(0, player.punchTimer - dt);
+      if (player.waveTimer > 0) player.waveTimer = Math.max(0, player.waveTimer - dt);
+      if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 16);
+      if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 3.0);
+
+      updateArcritariSequence(dt);
+
+      if (player.mutekiActive) {
+        player.rainbowHue = (player.rainbowHue + dt * 420) % 360;
+        sparkleSpawnCooldown -= dt;
+        if (sparkleSpawnCooldown <= 0) {
+          spawnSparkle(player.x, FLOOR_Y - player.y - player.height * 0.5, 22, 26);
+          sparkleSpawnCooldown = 0.045;
+        }
+      }
+
+      const inCutscene = arcAnim.phase === "float" || arcAnim.phase === "circle" || arcAnim.phase === "dash";
+      const mult = getSpeedMultiplier();
+      const runSpeed = BASE_RUN_SPEED * mult;
+      const walkSpeed = BASE_WALK_SPEED * mult;
+      const slideSpeed = BASE_SLIDE_SPEED * mult;
+
+      if (inCutscene) {
+        player.vx = 0;
+      } else if (player.slideTimer > 0) {
+        player.slideTimer = Math.max(0, player.slideTimer - dt);
+        if (player.slideTimer > 0) {
+          player.vx = player.facing * slideSpeed;
+          if (!player.onGround) player.vy = 0;
+        } else {
+          player.vx = 0;
+        }
+      } else if (keys.low && player.onGround) {
+        player.vx = 0;
+      } else {
+        const moveSpeed = keys.run ? runSpeed : walkSpeed;
+        const accel = 800 * mult;
+        const friction = player.onGround ? 670 : 135;
+        let dir = 0;
+        if (keys.left) dir -= 1;
+        if (keys.right) dir += 1;
+        if (dir !== 0) {
+          player.facing = dir;
+          player.vx += dir * accel * dt;
+          if (Math.abs(player.vx) > moveSpeed) player.vx = dir * moveSpeed;
+        } else {
+          player.vx = Math.abs(player.vx) <= friction * dt ? 0 : player.vx - Math.sign(player.vx) * friction * dt;
+        }
+      }
+
+      if (!inCutscene) {
+        player.x += player.vx * dt;
+      }
+
+      if (!player.onGround && player.slideTimer <= 0) {
+        player.vy -= 485 * dt;
+        player.y += player.vy * dt;
+        if (player.y <= 0) {
+          player.y = 0;
+          player.vy = 0;
+          player.onGround = true;
+          spawnDust(player.x, 6);
+        }
+      }
+
+      if (Math.abs(player.vx) > 7 && player.onGround && !keys.low && player.slideTimer <= 0) {
+        player.walkCycle += dt * (keys.run ? 16 : 11) * Math.min(2, mult);
+        dustCooldown -= dt;
+        if (dustCooldown <= 0) {
+          spawnDust(player.x - player.facing * 4, 2);
+          dustCooldown = (keys.run ? 0.12 : 0.2) / mult;
+        }
+      } else {
+        player.walkCycle = 0;
+      }
+
+      updateClsArmy(dt);
+
+      for (let i = dustParticles.length - 1; i >= 0; i--) {
+        const p = dustParticles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy -= 60 * dt;
+        p.life -= dt;
+        if (p.life <= 0) dustParticles.splice(i, 1);
+      }
+
+      for (let i = atomParticles.length - 1; i >= 0; i--) {
+        const ap = atomParticles[i];
+        ap.x += ap.vx * dt;
+        ap.y += ap.vy * dt;
+        ap.vy += 120 * dt;
+        ap.life -= dt;
+        if (ap.life <= 0) atomParticles.splice(i, 1);
+      }
+
+      for (let i = sparkles.length - 1; i >= 0; i--) {
+        const s = sparkles[i];
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.life -= dt;
+        if (s.life <= 0) sparkles.splice(i, 1);
+      }
+
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.life -= dt;
+        sw.r += (sw.maxR - sw.r) * Math.min(1, dt * 11);
+        if (sw.life <= 0) shockwaves.splice(i, 1);
+      }
+
+      let targetFocusX = player.x;
+      let targetFocusY = PH * 0.5;
+      if (arcAnim.phase === "float" || arcAnim.phase === "circle") {
+        targetFocusX = arcAnim.x;
+        targetFocusY = FLOOR_Y - arcAnim.y - ARCRITARI_HEIGHT * 0.5;
+        targetCameraZoom = 2.1;
+      } else if (arcAnim.phase === "dash") {
+        targetFocusX = (arcAnim.x + player.x) * 0.5;
+        targetFocusY = FLOOR_Y - player.y - player.height * 0.5;
+        targetCameraZoom = 1.65;
+      } else {
+        targetCameraZoom = 1.0;
+      }
+
+      cameraZoom += (targetCameraZoom - cameraZoom) * Math.min(1, dt * 6);
+      camFocusX += (targetFocusX - camFocusX) * Math.min(1, dt * 7);
+      camFocusY += (targetFocusY - camFocusY) * Math.min(1, dt * 7);
+      updateArcritariCursor();
+    }
+
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const time = now / 1000;
+
+      update(dt);
+
+      const shakeX = screenShake > 0 ? (Math.random() - 0.5) * screenShake * 2 : 0;
+      const shakeY = screenShake > 0 ? (Math.random() - 0.5) * screenShake * 2 : 0;
+
+      pctx.save();
+      pctx.fillStyle = "#ffffff";
+      pctx.fillRect(0, 0, PW, PH);
+
+      pctx.translate(PW * 0.5 + shakeX, PH * 0.5 + shakeY);
+      pctx.scale(cameraZoom, cameraZoom);
+      pctx.translate(-camFocusX, -camFocusY);
+
+      drawDust();
+      drawClsArmy(time);
+      drawAtomParticles();
+      drawShockwaves();
+      drawArcritari(time);
+      drawPlayer(time);
+      drawSparkles(time);
+      pctx.restore();
+
+      if (flashAlpha > 0.01) {
+        pctx.save();
+        pctx.globalAlpha = flashAlpha;
+        pctx.fillStyle = "#ffffff";
+        pctx.fillRect(0, 0, PW, PH);
+        pctx.restore();
+      }
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, W, H);
+      ctx.drawImage(pixelCanvas, 0, 0, PW, PH, 0, 0, W, H);
+
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

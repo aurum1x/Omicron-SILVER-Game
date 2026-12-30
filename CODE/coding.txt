@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Player Sandbox</title>
+  <style>
+    @font-face {
+      font-family: "VCR OSD Mono";
+      src:
+        url("../TEXTFONTS/VCR_OSD_MONO_1.001.ttf") format("truetype"),
+        url("../TEXTFONTS/VCR_OSD_MONO_1.001.TTF") format("truetype"),
+        url("../TEXTFONTS/VCR_OSD_MONO_1.001.otf") format("opentype");
+      font-weight: normal;
+      font-style: normal;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      color: #ffffff;
+      font-family: "VCR OSD Mono", monospace;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      background: #000000;
+      image-rendering: pixelated;
+    }
+
+    #retro-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        repeating-linear-gradient(
+          0deg,
+          rgba(0, 0, 0, 0.25) 0px,
+          rgba(0, 0, 0, 0.25) 1px,
+          transparent 1px,
+          transparent 3px
+        );
+      z-index: 5;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="retro-overlay"></div>
+
+  <script>
+    const canvas = document.getElementById("game-canvas");
+    const ctx = canvas.getContext("2d");
+
+    const PIXEL_SCALE = 3;
+    const pixelCanvas = document.createElement("canvas");
+    const pctx = pixelCanvas.getContext("2d");
+
+    let lastTime = performance.now();
+
+    function loadWithCandidates(imgEl, candidates, onLoaded) {
+      let idx = 0;
+      function next() {
+        if (idx >= candidates.length) return;
+        imgEl.src = candidates[idx++];
+      }
+      imgEl.onload = () => onLoaded && onLoaded();
+      imgEl.onerror = next;
+      next();
+    }
+
+    const SPRITE_DEFAULT_DIR = 1;
+    const playerSprite = new Image();
+    let spriteLoaded = false;
+    loadWithCandidates(playerSprite, [
+      "../SPRITES/Player%20Idle.png",
+      "../SPRITES/Player Idle.png",
+      "../SPRITES/Randy%20Idle.png"
+    ], () => { spriteLoaded = true; });
+
+    const playerLowSprite = new Image();
+    let lowSpriteLoaded = false;
+    loadWithCandidates(playerLowSprite, [
+      "../SPRITES/Player%20Low.png",
+      "../SPRITES/Player Low.png",
+      "../SPRITES/PlayerLow.png"
+    ], () => { lowSpriteLoaded = true; });
+
+    const playerSlideSprite = new Image();
+    let slideSpriteLoaded = false;
+    loadWithCandidates(playerSlideSprite, [
+      "../SPRITES/Player%20Slide.png",
+      "../SPRITES/Player Slide.png",
+      "../SPRITES/PlayerSlide.png"
+    ], () => { slideSpriteLoaded = true; });
+
+    const playerPunchSprite = new Image();
+    let punchSpriteLoaded = false;
+    loadWithCandidates(playerPunchSprite, [
+      "../SPRITES/Player%20Punch.png",
+      "../SPRITES/Player Punch.png",
+      "../SPRITES/PlayerPunch.png",
+      "../SPRITES/player%20punch.png"
+    ], () => { punchSpriteLoaded = true; });
+
+    let W = window.innerWidth;
+    let H = window.innerHeight;
+    let PW = Math.max(160, Math.floor(W / PIXEL_SCALE));
+    let PH = Math.max(120, Math.floor(H / PIXEL_SCALE));
+    let FLOOR_Y = Math.round(PH * 0.76);
+
+    function resize() {
+      W = Math.max(1, window.innerWidth);
+      H = Math.max(1, window.innerHeight);
+      canvas.width = W;
+      canvas.height = H;
+      ctx.imageSmoothingEnabled = false;
+
+      PW = Math.max(160, Math.floor(W / PIXEL_SCALE));
+      PH = Math.max(120, Math.floor(H / PIXEL_SCALE));
+      pixelCanvas.width = PW;
+      pixelCanvas.height = PH;
+      pctx.imageSmoothingEnabled = false;
+
+      FLOOR_Y = Math.round(PH * 0.76);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    const keys = { left: false, right: false, jump: false, run: false, low: false };
+    const RUN_SPEED = 145;
+    const WALK_SPEED = 92;
+    const SLIDE_SPEED = RUN_SPEED * 2;
+    const SLIDE_DURATION = 1.0;
+    const SLIDE_COOLDOWN = 2.0;
+
+    const player = {
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      onGround: true,
+      walkCycle: 0,
+      height: Math.round(124 / PIXEL_SCALE),
+      slideTimer: 0,
+      slideCooldown: 0,
+      backflipTimer: 0,
+      backflipDir: 1,
+      backflipAngle: 0,
+      punchTimer: 0
+    };
+
+    let camFocusX = player.x;
+    let camFocusY = PH * 0.5;
+    let cameraZoom = 1.0;
+
+    const dustParticles = [];
+
+    function spawnDust(worldX, count = 4) {
+      for (let i = 0; i < count; i++) {
+        dustParticles.push({
+          x: worldX + (Math.random() - 0.5) * 9,
+          y: 1 + Math.random() * 2.5,
+          vx: (Math.random() - 0.5) * 24,
+          vy: 10 + Math.random() * 20,
+          life: 0.45 + Math.random() * 0.25,
+          maxLife: 0.7,
+          size: 1 + Math.floor(Math.random() * 2)
+        });
+      }
+    }
+
+    function tryStartSlide() {
+      if (player.slideCooldown > 0 || player.slideTimer > 0) return false;
+      const moveDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      const isRunning = keys.run && (moveDir !== 0 || Math.abs(player.vx) >= RUN_SPEED * 0.7);
+      if (!isRunning) return false;
+      const slideDir = moveDir !== 0 ? moveDir : player.facing;
+      player.facing = slideDir;
+      player.slideTimer = SLIDE_DURATION;
+      player.slideCooldown = SLIDE_COOLDOWN;
+      player.backflipTimer = 0;
+      player.vx = slideDir * SLIDE_SPEED;
+      if (!player.onGround) player.vy = 0;
+      spawnDust(player.x - slideDir * 6, 6);
+      return true;
+    }
+
+    function tryJump() {
+      if (player.onGround) {
+        player.vy = 210;
+        player.onGround = false;
+        spawnDust(player.x, 7);
+      }
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
+      if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") {
+        if (!keys.low) tryStartSlide();
+        keys.low = true;
+      }
+      if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+        if (player.slideTimer <= 0 && !keys.low && !keys.jump) tryJump();
+        keys.jump = true;
+      }
+      if (e.key === "Shift") keys.run = true;
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
+      if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") keys.low = false;
+      if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") keys.jump = false;
+      if (e.key === "Shift") keys.run = false;
+    });
+
+    window.addEventListener("blur", () => {
+      keys.left = false;
+      keys.right = false;
+      keys.low = false;
+      keys.jump = false;
+      keys.run = false;
+    });
+
+    function drawDust() {
+      for (const p of dustParticles) {
+        pctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        pctx.fillStyle = "#555555";
+        pctx.fillRect(Math.round(p.x), Math.round(FLOOR_Y - p.y), p.size, p.size);
+      }
+      pctx.globalAlpha = 1;
+    }
+
+    function drawPlayer(time) {
+      const screenX = player.x;
+      const screenY = FLOOR_Y - player.y;
+
+      const isPunching = player.punchTimer > 0;
+      const isBackflipping = !isPunching && player.backflipTimer > 0 && !player.onGround;
+      const isSliding = !isPunching && !isBackflipping && player.slideTimer > 0;
+      const isLow = !isPunching && !isBackflipping && !isSliding && keys.low && player.onGround;
+
+      let activeSprite = playerSprite;
+      let activeLoaded = spriteLoaded;
+      if (isPunching && punchSpriteLoaded && playerPunchSprite.naturalWidth > 0) {
+        activeSprite = playerPunchSprite;
+        activeLoaded = punchSpriteLoaded;
+      } else if (isBackflipping && lowSpriteLoaded && playerLowSprite.naturalWidth > 0) {
+        activeSprite = playerLowSprite;
+        activeLoaded = lowSpriteLoaded;
+      } else if (isSliding && slideSpriteLoaded && playerSlideSprite.naturalWidth > 0) {
+        activeSprite = playerSlideSprite;
+        activeLoaded = slideSpriteLoaded;
+      } else if (isLow && lowSpriteLoaded && playerLowSprite.naturalWidth > 0) {
+        activeSprite = playerLowSprite;
+        activeLoaded = lowSpriteLoaded;
+      }
+
+      const moving = !isPunching && !isBackflipping && !isSliding && !isLow && Math.abs(player.vx) > 5 && player.onGround;
+      const bobY = (isPunching || isBackflipping || isSliding || isLow) ? 0 : (moving ? Math.abs(Math.sin(player.walkCycle)) * 2.2 : Math.sin(time * 4) * 0.6);
+      const tilt = isBackflipping ? player.backflipAngle : (moving ? Math.sin(player.walkCycle) * 0.045 : 0);
+
+      const drawH = player.height;
+      const drawW = (activeLoaded && activeSprite.naturalWidth > 0)
+        ? Math.round(drawH * (activeSprite.naturalWidth / activeSprite.naturalHeight))
+        : 18;
+      const drawY = isBackflipping ? -Math.round(drawH * 0.5) : -drawH;
+
+      pctx.save();
+      const pivotY = isBackflipping ? screenY - player.height * 0.5 : screenY;
+      pctx.translate(Math.round(screenX), Math.round(pivotY - bobY));
+      pctx.rotate(tilt);
+      pctx.scale(player.facing * SPRITE_DEFAULT_DIR, 1);
+
+      if (activeLoaded && activeSprite.naturalWidth > 0) {
+        pctx.drawImage(activeSprite, -Math.round(drawW / 2), drawY, drawW, drawH);
+      } else {
+        pctx.fillStyle = isPunching ? "#ff9999" : "#e8d2ff";
+        pctx.fillRect(-Math.round(drawW / 2), drawY, drawW, drawH);
+        pctx.strokeStyle = "#ffffff";
+        pctx.strokeRect(-Math.round(drawW / 2), drawY, drawW, drawH);
+      }
+      pctx.restore();
+    }
+
+    let dustCooldown = 0;
+
+    function update(dt) {
+      if (player.slideCooldown > 0) player.slideCooldown = Math.max(0, player.slideCooldown - dt);
+      if (player.punchTimer > 0) player.punchTimer = Math.max(0, player.punchTimer - dt);
+
+      if (player.slideTimer > 0) {
+        player.slideTimer = Math.max(0, player.slideTimer - dt);
+        if (player.slideTimer > 0) {
+          player.vx = player.facing * SLIDE_SPEED;
+          if (!player.onGround) player.vy = 0;
+        } else {
+          player.vx = 0;
+        }
+      } else if (keys.low && player.onGround) {
+        player.vx = 0;
+      } else {
+        const moveSpeed = keys.run ? RUN_SPEED : WALK_SPEED;
+        const accel = player.onGround ? 800 : 460;
+        const friction = player.onGround ? 670 : 135;
+        let dir = 0;
+        if (keys.left) dir -= 1;
+        if (keys.right) dir += 1;
+        if (dir !== 0) {
+          player.facing = dir;
+          player.vx += dir * accel * dt;
+          if (Math.abs(player.vx) > moveSpeed) player.vx = dir * moveSpeed;
+        } else {
+          player.vx = Math.abs(player.vx) <= friction * dt ? 0 : player.vx - Math.sign(player.vx) * friction * dt;
+        }
+      }
+
+      player.x += player.vx * dt;
+
+      if (!player.onGround && player.slideTimer <= 0) {
+        player.vy -= 485 * dt;
+        player.y += player.vy * dt;
+        if (player.y <= 0) {
+          player.y = 0;
+          player.vy = 0;
+          player.onGround = true;
+          spawnDust(player.x, 6);
+        }
+      }
+
+      if (Math.abs(player.vx) > 7 && player.onGround && !keys.low && player.slideTimer <= 0) {
+        player.walkCycle += dt * (keys.run ? 16 : 11);
+        dustCooldown -= dt;
+        if (dustCooldown <= 0) {
+          spawnDust(player.x - player.facing * 4, 2);
+          dustCooldown = keys.run ? 0.12 : 0.2;
+        }
+      } else {
+        player.walkCycle = 0;
+      }
+
+      for (let i = dustParticles.length - 1; i >= 0; i--) {
+        const p = dustParticles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy -= 60 * dt;
+        p.life -= dt;
+        if (p.life <= 0) dustParticles.splice(i, 1);
+      }
+
+      camFocusX += (player.x - camFocusX) * Math.min(1, dt * 7);
+      camFocusY += (PH * 0.5 - camFocusY) * Math.min(1, dt * 7);
+    }
+
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const time = now / 1000;
+
+      update(dt);
+
+      pctx.save();
+      pctx.fillStyle = "#000000";
+      pctx.fillRect(0, 0, PW, PH);
+
+      pctx.translate(PW * 0.5, PH * 0.5);
+      pctx.scale(cameraZoom, cameraZoom);
+      pctx.translate(-camFocusX, -camFocusY);
+
+      drawDust();
+      drawPlayer(time);
+      pctx.restore();
+
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, W, H);
+      ctx.drawImage(pixelCanvas, 0, 0, PW, PH, 0, 0, W, H);
+
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
+```[cite: 1]
