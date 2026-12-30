@@ -927,6 +927,75 @@
       fileSaver.classList.remove("hidden");
       fileSaver.classList.add("visible");
     });
+
+    // Hidden cheat code listener (no visual indicator)
+    (() => {
+      const CHEAT_CODE = "1010995";
+      const TARGET_PAGE = "./testing.html";
+      const IDLE_RESET_MS = 4000;
+
+      let buffer = "";
+      let resetTimer = null;
+
+      function resetBuffer() {
+        buffer = "";
+        if (resetTimer) {
+          clearTimeout(resetTimer);
+          resetTimer = null;
+        }
+      }
+
+      function armResetTimer() {
+        if (!IDLE_RESET_MS) return;
+        if (resetTimer) clearTimeout(resetTimer);
+        resetTimer = setTimeout(resetBuffer, IDLE_RESET_MS);
+      }
+
+      window.addEventListener("keydown", (event) => {
+        if (event.ctrlKey || event.altKey || event.metaKey) return;
+
+        // Only trigger while on the main menu screen
+        if (!menu.classList.contains("visible") || launching) return;
+
+        const active = document.activeElement;
+        if (
+          active &&
+          (active.tagName === "INPUT" ||
+            active.tagName === "TEXTAREA" ||
+            active.isContentEditable)
+        ) {
+          return;
+        }
+
+        if (event.key === "Escape") {
+          resetBuffer();
+          return;
+        }
+
+        if (event.key === "Backspace") {
+          buffer = buffer.slice(0, -1);
+          armResetTimer();
+          return;
+        }
+
+        if (event.key.length !== 1) return;
+
+        buffer += event.key;
+        if (buffer.length > CHEAT_CODE.length) {
+          buffer = buffer.slice(-CHEAT_CODE.length);
+        }
+
+        armResetTimer();
+
+        if (buffer === CHEAT_CODE) {
+          resetBuffer();
+          launching = true;
+          audio.pause();
+          audio.currentTime = 0;
+          window.location.href = TARGET_PAGE;
+        }
+      });
+    })();
   </script>
 </body>
 </html>
