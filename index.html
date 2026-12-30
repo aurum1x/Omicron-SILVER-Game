@@ -11,17 +11,21 @@
       box-sizing: border-box;
     }
 
-    body {
+    html, body {
+      width: 100%;
+      height: 100%;
       background-color: #000;
       color: #fff;
       font-family: Arial, sans-serif;
-      height: 100vh;
-      width: 100vw;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    body {
       display: flex;
       justify-content: center;
       align-items: center;
       cursor: pointer;
-      user-select: none;
     }
 
     h1 {
@@ -36,7 +40,18 @@
     }
   </style>
 </head>
-<body onclick="window.location.href='CODE/menu.html'">
+<body>
   <h1>LOAD GAME</h1>
+  <script>
+    function loadGame() {
+      window.location.href = "CODE/Menu.html";
+    }
+    document.addEventListener("click", loadGame);
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        loadGame();
+      }
+    });
+  </script>
 </body>
 </html>
